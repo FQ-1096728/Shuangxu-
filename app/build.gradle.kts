@@ -22,7 +22,7 @@ android {
         }
 
         // 更新检测指向的公开仓库：owner/repo，可由 -Pshuangxu.repo=xxx/yyy 覆盖
-        val repo = (project.findProperty("shuangxu.repo") as String?) ?: "YOXH/shuangxu"
+        val repo = (project.findProperty("shuangxu.repo") as String?) ?: "FQ-1096728/Shuangxu-"
         buildConfigField("String", "UPDATE_REPO", "\"$repo\"")
     }
 

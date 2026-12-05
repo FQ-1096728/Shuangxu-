@@ -6,7 +6,7 @@
         --apk dist/shuangxu-v1.1.20.apk \
         --version-name v1.1.20 \
         --version-code 20 \
-        --repo YOXH/shuangxu \
+        --repo FQ-1096728/Shuangxu- \
         --tag v1.1.20 \
         --notes "本次更新内容"
 

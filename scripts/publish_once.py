@@ -6,7 +6,7 @@
     GITHUB_TOKEN=ghp_xxx python3 scripts/publish_once.py
 
     # 或者指定仓库与 tag
-    GITHUB_TOKEN=ghp_xxx python3 scripts/publish_once.py --repo YOXH/shuangxu --tag v1.1.22
+    GITHUB_TOKEN=ghp_xxx python3 scripts/publish_once.py --repo FQ-1096728/Shuangxu- --tag v1.1.22
 
 Token 权限（fine-grained PAT）：
     - Administration: Read and write（建库）
@@ -180,7 +180,7 @@ def local_check(apk: str, manifest: dict, repo: str) -> None:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="一次性发布霜序到 GitHub")
-    parser.add_argument("--repo", default="YOXH/shuangxu")
+    parser.add_argument("--repo", default="FQ-1096728/Shuangxu-")
     parser.add_argument("--tag", default=None, help="默认读 version.json 的 versionName")
     parser.add_argument("--apk", default=None, help="默认 shuangxu-<tag>.apk")
     parser.add_argument("--dry-run", action="store_true", help="只做本地自检与远端探测，不写入")

@@ -1,15 +1,15 @@
 # 霜序 · Shuangxu
 
-[![Release](https://img.shields.io/github/v/release/YOXH/shuangxu?label=release)](https://github.com/YOXH/shuangxu/releases)
+[![Release](https://img.shields.io/github/v/release/FQ-1096728/Shuangxu-?label=release)](https://github.com/FQ-1096728/Shuangxu-/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![Android](https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white)](https://github.com/YOXH/shuangxu)
+[![Android](https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white)](https://github.com/FQ-1096728/Shuangxu-)
 
 液态玻璃风格的 Android 待办应用。原生 Kotlin + Jetpack Compose 编写，v1.1.21。
 
 单 Activity + Compose，无第三方 UI 框架、无网络依赖（除更新检测）。待办、长期任务、打卡、笔记四类内容共用一套卡片骨架；桌面小组件、HyperOS 超级岛、打卡提醒都是原生实现。
 
-- 仓库：<https://github.com/YOXH/shuangxu>
-- 下载：<https://github.com/YOXH/shuangxu/releases>
+- 仓库：<https://github.com/FQ-1096728/Shuangxu->
+- 下载：<https://github.com/FQ-1096728/Shuangxu-/releases>
 - 许可：MIT
 
 ## 视觉与交互对照
@@ -275,7 +275,7 @@ app/src/main/java/com/shuangxu/todo/
 ## 构建
 
 ```bash
-git clone https://github.com/YOXH/shuangxu.git
+git clone https://github.com/FQ-1096728/Shuangxu-.git
 cd shuangxu
 
 # 可选：配置自己的签名（不配也能构建，产物为未签名 APK）
