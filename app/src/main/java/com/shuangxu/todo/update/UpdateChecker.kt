@@ -41,8 +41,18 @@ data class CheckResult(
     val source: UpdateSource? = null,
     val error: String? = null,
     /** 每条失败线路的具体原因，换源排查时用 */
-    val failures: List<String> = emptyList()
+    val failures: List<String> = emptyList(),
+    /** 清单本身不存在（404），而不是网络不通——两者的处理建议完全不同 */
+    val manifestMissing: Boolean = false
 )
+
+/**
+ * 清单文件确实不存在（HTTP 404）。
+ *
+ * 与「连不上」分开，是因为排查方向完全不同：连不上要换源，404 换多少源都没用，
+ * 只有「仓库没公开」或「version.json 没推上去」两种可能。
+ */
+class ManifestMissingException : IllegalStateException("HTTP 404")
 
 /**
  * 版本清单的拉取、APK 下载与安装拉起。
@@ -61,6 +71,12 @@ object UpdateChecker {
     private const val UA = "Shuangxu-Android-Updater"
     private const val CONNECT_TIMEOUT = 6_000
     private const val READ_TIMEOUT = 12_000
+
+    /** 仓库没公开或清单没推上去时统一用这条文案，UI 再补一句可操作的提示 */
+    const val MISSING_MANIFEST_ERROR = "版本清单不存在（HTTP 404）"
+
+    /** 排查时最该先点开的地址：raw 上的清单，404 一眼可见 */
+    val manifestProbeUrl: String get() = UpdateSource.GITHUB.manifestUrl(withNonce = false)
 
     /**
      * @param preferFirst 是否先单独试第一条（用户手动指定的源）。自动模式下应传 false，直接竞速。
@@ -100,6 +116,8 @@ object UpdateChecker {
         }
 
         val failures = mutableListOf<String>()
+        var missingCount = 0
+        var authoritySaysMissing = false
         var found: CheckResult? = null
         for (i in sources.indices) {
             val (source, outcome) = channel.receive()
@@ -108,16 +126,35 @@ object UpdateChecker {
                 AppLog.i("Update", "清单拉取成功：${source.label} · ${info.versionName}")
                 if (found == null) found = CheckResult(info = info, source = source)
             } else {
-                val reason = outcome.exceptionOrNull()?.message ?: "未知错误"
+                val error = outcome.exceptionOrNull()
+                val reason = error?.message ?: "未知错误"
                 AppLog.w("Update", "清单拉取失败：${source.label} · $reason")
                 failures += "${source.label}：$reason"
+                if (error is ManifestMissingException) {
+                    missingCount++
+                    // 官方 raw 说没有，那就是真没有：再等别的线路超时只是白让用户等
+                    if (source.isAuthority) authoritySaysMissing = true
+                }
             }
-            // 已经拿到清单，剩下的线路不用等（它们可能正卡在超时里）
-            if (found != null) break
+            // 已经拿到清单，或已经能确定「清单不存在」，剩下的线路都不用等
+            if (found != null || authoritySaysMissing) break
         }
 
         jobs.forEach { it.cancel() }
-        found ?: CheckResult(error = "全部 ${sources.size} 条线路都失败", failures = failures)
+
+        found?.let { return@coroutineScope it }
+
+        // 所有线路都诚实地说 404，等于互相印证了同一件事
+        val allSayMissing = failures.isNotEmpty() && missingCount == failures.size
+        return@coroutineScope if (authoritySaysMissing || allSayMissing) {
+            CheckResult(
+                error = MISSING_MANIFEST_ERROR,
+                failures = failures,
+                manifestMissing = true
+            )
+        } else {
+            CheckResult(error = "全部 ${sources.size} 条线路都失败", failures = failures)
+        }
     }
 
     private fun fetchManifest(source: UpdateSource): UpdateInfo {
@@ -132,6 +169,7 @@ object UpdateChecker {
         }
         try {
             val code = conn.responseCode
+            if (code == HttpURLConnection.HTTP_NOT_FOUND) throw ManifestMissingException()
             if (code !in 200..299) {
                 throw IllegalStateException("HTTP $code")
             }

@@ -1,10 +1,10 @@
 {
-  "versionCode": 21,
-  "versionName": "v1.1.21",
-  "notes": "下载源新增 6 条国内加速线路（gh-proxy / ghfast / ghproxy.net / gh.llkk.cc / moeyy / gitmirror）与 3 个 jsDelivr 节点；下载源改为可展开的选择面板，按国内加速 / CDN / 直连分组；检查更新改为并行竞速，全部线路失败时逐条列出原因。",
-  "apk": "https://github.com/YOXH/shuangxu/releases/download/v1.1.21/shuangxu-v1.1.21.apk",
+  "versionCode": 22,
+  "versionName": "v1.1.22",
+  "notes": "修复检查更新：404 单独识别为「清单不存在」，不再误报为网络故障；剔除 4 条已失联的加速线路，换上实测连通的新节点，检查更新明显变快；自动检查也写入运行日志，便于排查。",
+  "apk": "https://github.com/YOXH/shuangxu/releases/download/v1.1.22/shuangxu-v1.1.22.apk",
   "size": 11162585,
-  "sha256": "d6b1d6e6bc958f5ee6130585656652aa89f2e5269b658ceda7e6b1ab9f79aaab",
+  "sha256": "3452c8ebac282cb8424b7a38b2d2103da6de8b0ec9fd09768514a6f625c30ee5",
   "publishedAt": "2026-12-05",
   "minVersionCode": 0
 }

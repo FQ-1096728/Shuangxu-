@@ -48,35 +48,29 @@ enum class UpdateSource(
         group = SourceGroup.DOMESTIC,
         endpoint = Endpoint.Proxy("https://gh-proxy.com/")
     ),
+    GHPROXY_NET(
+        label = "gh-proxy.net",
+        note = "同族备用节点，可与上一条互替",
+        group = SourceGroup.DOMESTIC,
+        endpoint = Endpoint.Proxy("https://gh-proxy.net/")
+    ),
     GHFAST(
         label = "ghfast.top",
         note = "备用加速线路，高峰期限速",
         group = SourceGroup.DOMESTIC,
         endpoint = Endpoint.Proxy("https://ghfast.top/")
     ),
-    GHPROXY_NET(
-        label = "ghproxy.net",
-        note = "海外节点中转，夜间较稳",
-        group = SourceGroup.DOMESTIC,
-        endpoint = Endpoint.Proxy("https://ghproxy.net/")
-    ),
-    LLKK(
-        label = "gh.llkk.cc",
+    GITPROXY(
+        label = "gitproxy.click",
         note = "轻量转发，握手较快",
         group = SourceGroup.DOMESTIC,
-        endpoint = Endpoint.Proxy("https://gh.llkk.cc/")
+        endpoint = Endpoint.Proxy("https://gitproxy.click/")
     ),
-    MOEYY(
-        label = "github.moeyy.xyz",
-        note = "多云节点，大文件偶有排队",
-        group = SourceGroup.DOMESTIC,
-        endpoint = Endpoint.Proxy("https://github.moeyy.xyz/")
-    ),
-    GITMIRROR(
-        label = "hub.gitmirror.com",
-        note = "老牌镜像，稳定性一般",
-        group = SourceGroup.DOMESTIC,
-        endpoint = Endpoint.Proxy("https://hub.gitmirror.com/")
+    JSDELIVR_TESTINGCF(
+        label = "testingcf.jsdelivr.net",
+        note = "测试节点，缓存淘汰最快",
+        group = SourceGroup.CDN,
+        endpoint = Endpoint.Cdn("testingcf.jsdelivr.net")
     ),
     JSDELIVR_FASTLY(
         label = "fastly.jsdelivr.net",
@@ -126,6 +120,14 @@ enum class UpdateSource(
     /** CDN 只镜像仓库文件，下载安装包时直接跳过，省掉一次注定失败的尝试 */
     val canDownload: Boolean get() = endpoint !is Endpoint.Cdn
 
+    /**
+     * 是否权威线路。
+     *
+     * 只有 raw.githubusercontent.com 是「官方原始文件」：它返回 404 就说明仓库或
+     * 清单文件确实不存在，不必再等别的线路慢慢超时——可以直接下结论。
+     */
+    val isAuthority: Boolean get() = endpoint is Endpoint.Raw
+
     companion object {
         private val RAW_MANIFEST =
             "https://raw.githubusercontent.com/${BuildConfig.UPDATE_REPO}/main/version.json"
@@ -136,10 +138,14 @@ enum class UpdateSource(
         /**
          * 自动模式的顺序：国内加速优先，其次 CDN，直连放最后。
          * 检查时会并行竞速，这个顺序主要决定**下载**包时先试哪条。
+         *
+         * 只保留实测能连通的节点。ghproxy.net / gh.llkk.cc / github.moeyy.xyz /
+         * hub.gitmirror.com 这几个流传很广的地址现已失联（域名不存在或连接超时），
+         * 留在列表里只会让每次检查多等 6 秒连接超时。
          */
         val AUTO_ORDER: List<UpdateSource> = listOf(
-            GH_PROXY, GHFAST, GHPROXY_NET, LLKK, MOEYY, GITMIRROR,
-            JSDELIVR_FASTLY, JSDELIVR_GCORE, GITHUB, JSDELIVR
+            GH_PROXY, GHPROXY_NET, GHFAST, GITPROXY,
+            JSDELIVR_TESTINGCF, JSDELIVR_FASTLY, JSDELIVR_GCORE, GITHUB, JSDELIVR
         )
 
         fun fromKey(key: String?): UpdateSource? =

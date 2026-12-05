@@ -24,6 +24,8 @@ data class UpdateUiState(
     val error: String? = null,
     /** 每条失败线路的具体原因（换源排查用） */
     val errorDetail: String? = null,
+    /** 清单不存在（404）：与网络不通分开提示，避免误导用户去换源 */
+    val manifestMissing: Boolean = false,
     /** 至少完成过一次检查，用来区分「还没查」和「已是最新」 */
     val checked: Boolean = false,
     val downloading: Boolean = false,
@@ -89,13 +91,22 @@ class UpdateViewModel(app: Application) : AndroidViewModel(app) {
             checking = true,
             error = null,
             errorDetail = null,
+            manifestMissing = false,
             // 手动检查时清掉上一次的「稍后」，让横幅可以重新出现
             dismissedCode = if (manual) 0 else _state.value.dismissedCode
         )
         checkJob = viewModelScope.launch {
             val picked = prefs.pickedSource()
             val sources = prefs.sourcesInOrder()
+            // 自动检查和手动检查都要留痕：否则「自动检测没反应」时无从判断它到底跑没跑
+            val tag = if (manual) "手动检查" else "自动检查"
+            AppLog.i(
+                "Update",
+                "${tag}开始：${sources.size} 条线路（${picked?.label ?: "自动竞速"}）"
+            )
+            val startedAt = System.currentTimeMillis()
             val result = UpdateChecker.check(sources, preferFirst = picked != null)
+            val elapsed = System.currentTimeMillis() - startedAt
             val now = System.currentTimeMillis()
             prefs.lastCheckAt = now
             _state.value = _state.value.copy(
@@ -104,6 +115,7 @@ class UpdateViewModel(app: Application) : AndroidViewModel(app) {
                 info = result.info,
                 sourceLabel = result.source?.label.orEmpty(),
                 error = result.error,
+                manifestMissing = result.manifestMissing,
                 // 只有整体失败才把逐条原因摆出来；成功时那几条失败属于「被跳过的支路」，不必吓人
                 errorDetail = result.failures
                     .takeIf { result.error != null && it.isNotEmpty() }
@@ -112,14 +124,19 @@ class UpdateViewModel(app: Application) : AndroidViewModel(app) {
                 // 查到新版就不再拦截横幅
                 dismissedCode = if (result.info?.hasUpdate == true) 0 else _state.value.dismissedCode
             )
-            if (manual) {
-                // 手动检查时如果源都连不上，把「走了哪些源」写进日志，便于排查
-                result.error?.let {
-                    AppLog.w(
-                        "Update",
-                        "手动检查失败，已尝试 ${sources.joinToString { s -> s.label }}：$it"
-                    )
-                }
+            if (result.error != null) {
+                // 失败时把「走了哪些源、各自为什么失败、总共耗时」一次写全，排查时不用来回翻
+                AppLog.w(
+                    "Update",
+                    "${tag}失败（${elapsed}ms），已尝试 ${sources.joinToString { s -> s.label }}：" +
+                        "${result.error}；清单地址 ${UpdateChecker.manifestProbeUrl}"
+                )
+            } else {
+                AppLog.i(
+                    "Update",
+                    "${tag}成功（${elapsed}ms）：${result.source?.label} · " +
+                        "${result.info?.versionName}（code ${result.info?.versionCode}）"
+                )
             }
         }
     }

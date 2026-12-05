@@ -210,6 +210,34 @@ fun AboutScreen(
             )
         }
 
+        // 404 说明「清单地址上根本没有文件」，换源解决不了，直接给出该点开的地址
+        if (state.manifestMissing) {
+            val probe = "https://raw.githubusercontent.com/${vm.repo}/main/version.json"
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(colors.warning.copy(alpha = 0.12f))
+                    .clickable { openUrl(context, probe) }
+                    .padding(14.dp)
+            ) {
+                Text(
+                    "清单文件不存在，不是网络问题",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = colors.miTextPrimary,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    "仓库可能是私有的，或 version.json 还没推送到 main 分支。点此在浏览器里打开清单地址确认：\n$probe",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.miTextSecondary,
+                    lineHeight = 18.sp
+                )
+            }
+        }
+
         UpdatePanel(
             state = state,
             currentVersion = vm.currentVersion,
