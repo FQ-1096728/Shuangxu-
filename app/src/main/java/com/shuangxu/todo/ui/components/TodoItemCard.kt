@@ -1,0 +1,445 @@
+package com.shuangxu.todo.ui.components
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.PushPin
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.shuangxu.todo.data.Todo
+import com.shuangxu.todo.ui.theme.LocalReduceMotion
+import com.shuangxu.todo.ui.theme.LocalShuangxuColors
+import com.shuangxu.todo.util.formatChineseTime
+import com.shuangxu.todo.util.formatDueTime
+import com.shuangxu.todo.util.formatShortDate
+import com.shuangxu.todo.util.formatSpanRange
+import kotlinx.coroutines.delay
+
+/**
+ * 小米官方风格的待办卡片：纯色深灰圆角分组卡片。
+ *
+ * 交互分成两块，互不干扰：
+ * - 左侧固定按钮（[CompleteButton]）＝ 完成 / 打卡，按一下立刻生效；
+ * - 卡片其余区域点击 = 向下展开详情（[TodoDetailContent]），里面再放修改 / 复制 / 删除。
+ *
+ * 展开状态由列表统一持有（同一时刻只展开一张），卡片本身只负责渲染与回调，
+ * 这样列表滚动回收 item 时状态不会丢。
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun TodoItemCard(
+    todo: Todo,
+    onToggle: () -> Unit,
+    onLongClick: () -> Unit = {},
+    expanded: Boolean = false,
+    onExpandChange: (Boolean) -> Unit = {},
+    onEdit: () -> Unit = {},
+    onDuplicate: () -> Unit = {},
+    onDelete: () -> Unit = {},
+    modifier: Modifier = Modifier
+) {
+    val colors = LocalShuangxuColors.current
+    val reduceMotion = LocalReduceMotion.current
+    val shape = RoundedCornerShape(16.dp)
+    val priorityColor = when (todo.priority) {
+        0 -> colors.priorityHigh
+        1 -> colors.priorityMedium
+        else -> colors.priorityLow
+    }
+
+    // 靠屏幕底部的卡片展开后会被边缘切掉一半，展开时把它整块滚进视野。
+    // 等动画把高度撑起来再请求，否则按旧高度滚动，滚动结果仍然看不全。
+    val bringIntoView = remember { BringIntoViewRequester() }
+    LaunchedEffect(expanded) {
+        if (expanded) {
+            if (!reduceMotion) delay(240)
+            runCatching { bringIntoView.bringIntoView() }
+        }
+    }
+
+    MiCard(
+        modifier = modifier
+            .fillMaxWidth()
+            .bringIntoViewRequester(bringIntoView)
+            .then(
+                if (expanded) Modifier.border(1.dp, colors.accent.copy(alpha = 0.22f), shape)
+                else Modifier
+            ),
+        radius = 16.dp,
+        color = colors.miCard
+    ) {
+        Column {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .combinedClickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        // 不要整面水波纹：展开本身就是最直接的反馈，波纹反而糊住内容
+                        indication = null,
+                        onClick = { onExpandChange(!expanded) },
+                        onLongClick = onLongClick
+                    )
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                CompleteButton(todo = todo, priorityColor = priorityColor, onToggle = onToggle)
+
+                Spacer(Modifier.width(12.dp))
+
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (todo.pinned) {
+                            Icon(
+                                Icons.Rounded.PushPin,
+                                contentDescription = "置顶",
+                                tint = colors.accent,
+                                modifier = Modifier.size(13.dp)
+                            )
+                            Spacer(Modifier.width(4.dp))
+                        }
+                        Text(
+                            text = todo.title,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = if (todo.done) colors.miTextSecondary else colors.miTextPrimary,
+                            textDecoration = if (todo.done) TextDecoration.LineThrough else null,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        if (!todo.done && (todo.isLongTerm || todo.isHabit)) {
+                            Spacer(Modifier.width(6.dp))
+                            KindBadge(text = if (todo.isHabit) "打卡" else "长期")
+                        }
+                    }
+                    if (todo.note.isNotBlank()) {
+                        Spacer(Modifier.height(3.dp))
+                        Text(
+                            todo.note,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = colors.miTextSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    when {
+                        todo.isHabit -> HabitMeta(todo)
+                        todo.isLongTerm -> LongTermMeta(todo)
+                        else -> DueMeta(todo)
+                    }
+
+                    if (todo.tags.isNotEmpty()) {
+                        Spacer(Modifier.height(5.dp))
+                        Row {
+                            todo.tags.take(3).forEach { tag ->
+                                Text(
+                                    "#$tag",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = colors.miTextSecondary,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(colors.miCardAlt)
+                                        .padding(horizontal = 7.dp, vertical = 2.dp)
+                                )
+                                Spacer(Modifier.width(5.dp))
+                            }
+                        }
+                    }
+                }
+
+                Spacer(Modifier.width(6.dp))
+
+                // 朝右的箭头展开后转向下，是「还能展开」的唯一提示，比加一行文字省地方
+                val rotation by animateFloatAsState(
+                    targetValue = if (expanded) 90f else 0f,
+                    animationSpec = if (reduceMotion) spring(stiffness = 20000f)
+                    else spring(dampingRatio = 0.82f, stiffness = 640f),
+                    label = "chevron-rotate"
+                )
+                Icon(
+                    imageVector = Icons.Rounded.ChevronRight,
+                    contentDescription = if (expanded) "收起详情" else "展开详情",
+                    tint = colors.miTextSecondary,
+                    modifier = Modifier
+                        .size(18.dp)
+                        .graphicsLayer { rotationZ = rotation }
+                )
+            }
+
+            AnimatedVisibility(
+                visible = expanded,
+                enter = if (reduceMotion) EnterTransition.None
+                else expandVertically(
+                    animationSpec = spring(dampingRatio = 0.86f, stiffness = 520f),
+                    expandFrom = Alignment.Top
+                ) + fadeIn(animationSpec = tween(durationMillis = 170)),
+                exit = if (reduceMotion) ExitTransition.None
+                else shrinkVertically(
+                    animationSpec = spring(dampingRatio = 1f, stiffness = 720f),
+                    shrinkTowards = Alignment.Top
+                ) + fadeOut(animationSpec = tween(durationMillis = 120))
+            ) {
+                TodoDetailContent(
+                    todo = todo,
+                    onEdit = onEdit,
+                    onDuplicate = onDuplicate,
+                    onDelete = onDelete
+                )
+            }
+        }
+    }
+}
+
+/**
+ * 左侧固定按钮：按优先级上色，点一下即完成（打卡则是打今天的卡）。
+ * 这是整张卡片里唯一触发「完成」的地方，避免以前「点哪都能完成」的误触。
+ */
+@Composable
+private fun CompleteButton(todo: Todo, priorityColor: Color, onToggle: () -> Unit) {
+    val colors = LocalShuangxuColors.current
+    val habit = todo.isHabit
+    val checked = if (habit) todo.isCheckedInToday else todo.done
+    val shape: Shape = if (habit) CircleShape else RoundedCornerShape(13.dp)
+
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val pressScale by animateFloatAsState(
+        targetValue = if (pressed) 0.9f else 1f,
+        animationSpec = spring(dampingRatio = 1f, stiffness = 1600f),
+        label = "complete-press"
+    )
+    // 勾上/取消时轻微弹一下，让「确实生效了」有可感知的反馈
+    val settleScale by animateFloatAsState(
+        targetValue = if (checked) 1f else 0.94f,
+        animationSpec = spring(dampingRatio = 0.55f, stiffness = 900f),
+        label = "complete-settle"
+    )
+
+    val fill = when {
+        habit && !checked -> Color.Transparent
+        checked -> colors.accent
+        else -> priorityColor
+    }
+    val glyph = when {
+        checked -> Color.White
+        habit -> colors.accent.copy(alpha = 0.5f)
+        else -> Color.White.copy(alpha = 0.92f)
+    }
+
+    Box(
+        modifier = Modifier
+            .size(40.dp)
+            .graphicsLayer {
+                scaleX = pressScale * settleScale
+                scaleY = pressScale * settleScale
+            }
+            .clip(shape)
+            .background(fill)
+            .then(
+                when {
+                    // 打卡未完成：空心环
+                    habit && !checked -> Modifier.border(1.5.dp, colors.accent.copy(alpha = 0.45f), shape)
+                    // 实心按钮补一道上缘高光，避免纯色块显得死板
+                    else -> Modifier.border(1.dp, Color.White.copy(alpha = 0.16f), shape)
+                }
+            )
+            .clickable(interactionSource = interaction, indication = null) { onToggle() },
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.Check,
+            contentDescription = when {
+                habit && checked -> "取消今日打卡"
+                habit -> "今日打卡"
+                checked -> "取消完成"
+                else -> "标记完成"
+            },
+            tint = glyph,
+            modifier = Modifier.size(20.dp)
+        )
+    }
+}
+
+/** 单次任务的时间行：全天 / 时间段 / 单点时间，逾期标红 */
+@Composable
+private fun DueMeta(todo: Todo) {
+    val colors = LocalShuangxuColors.current
+    val due = when {
+        todo.startAt > 0L && todo.allDay -> "${formatShortDate(todo.startAt)} · 全天"
+        todo.startAt > 0L -> "${formatShortDate(todo.startAt)} ${formatChineseTime(todo.startAt)}-${formatChineseTime(todo.endAt)}"
+        else -> formatDueTime(todo.dueAt)
+    }
+    if (due.isNotBlank()) {
+        Spacer(Modifier.height(4.dp))
+        Text(
+            if (todo.isOverdue) "已逾期 · $due" else due,
+            style = MaterialTheme.typography.labelMedium,
+            color = if (todo.isOverdue) colors.danger else colors.accent
+        )
+    }
+}
+
+@Composable
+private fun KindBadge(text: String) {
+    val colors = LocalShuangxuColors.current
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelSmall,
+        color = colors.accent,
+        fontWeight = FontWeight.Medium,
+        modifier = Modifier
+            .clip(RoundedCornerShape(6.dp))
+            .background(colors.accentSoft)
+            .padding(horizontal = 6.dp, vertical = 1.dp)
+    )
+}
+
+@Composable
+private fun HabitMeta(todo: Todo) {
+    val colors = LocalShuangxuColors.current
+    val checked = todo.isCheckedInToday
+    Spacer(Modifier.height(4.dp))
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            text = if (todo.habitStreak > 0) "连续 ${todo.habitStreak} 天" else "开始打卡",
+            style = MaterialTheme.typography.labelMedium,
+            color = colors.accent,
+            fontWeight = FontWeight.SemiBold
+        )
+        if (todo.habitTotal > 0) {
+            Text(
+                text = " · 累计 ${todo.habitTotal} 次",
+                style = MaterialTheme.typography.labelMedium,
+                color = colors.miTextSecondary
+            )
+        }
+        Spacer(Modifier.weight(1f))
+        Text(
+            text = when {
+                todo.isHabitEnded -> "打卡期已结束"
+                checked -> "今日已打卡"
+                else -> "今日待打卡"
+            },
+            style = MaterialTheme.typography.labelMedium,
+            color = when {
+                todo.isHabitEnded -> colors.danger
+                checked -> colors.success
+                else -> colors.miTextSecondary
+            }
+        )
+    }
+    if (todo.spanEndDay > 0L && todo.spanStartDay > 0L || todo.hasHabitReminder) {
+        Spacer(Modifier.height(3.dp))
+        Text(
+            text = buildString {
+                if (todo.spanEndDay > 0L && todo.spanStartDay > 0L) {
+                    append("打卡期 ${formatSpanRange(todo.spanStartDay, todo.spanEndDay)}")
+                }
+                if (todo.hasHabitReminder) {
+                    if (isNotEmpty()) append(" · ")
+                    append("${todo.habitRemindText} 提醒")
+                }
+            },
+            style = MaterialTheme.typography.labelSmall,
+            color = colors.textTertiary
+        )
+    }
+}
+
+@Composable
+private fun LongTermMeta(todo: Todo) {
+    val colors = LocalShuangxuColors.current
+    Spacer(Modifier.height(4.dp))
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            text = formatSpanRange(todo.spanStartDay, todo.spanEndDay),
+            style = MaterialTheme.typography.labelMedium,
+            color = if (todo.isSpanOverdue) colors.danger else colors.accent
+        )
+        val dayInfo = when {
+            todo.isSpanOverdue -> "已结束"
+            todo.spanDayIndex == 0 -> "未开始"
+            todo.spanTotalDays > 0 -> "第 ${todo.spanDayIndex}/${todo.spanTotalDays} 天"
+            else -> "第 ${todo.spanDayIndex} 天"
+        }
+        if (dayInfo.isNotBlank()) {
+            Text(
+                text = " · $dayInfo",
+                style = MaterialTheme.typography.labelMedium,
+                color = colors.miTextSecondary
+            )
+        }
+        Spacer(Modifier.weight(1f))
+        val left = todo.spanDaysLeft
+        if (left > 0 && !todo.isSpanOverdue) {
+            Text(
+                text = "剩 $left 天",
+                style = MaterialTheme.typography.labelMedium,
+                color = colors.miTextSecondary
+            )
+        }
+    }
+    Spacer(Modifier.height(7.dp))
+    // 进度条：周期越往后越长，比只写「第 3/30 天」更容易一眼判断节奏
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(4.dp)
+            .clip(RoundedCornerShape(2.dp))
+            .background(colors.miCardAlt)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth(todo.spanProgress.coerceIn(0f, 1f))
+                .fillMaxHeight()
+                .clip(RoundedCornerShape(2.dp))
+                .background(if (todo.isSpanOverdue) colors.danger else colors.accent)
+        )
+    }
+}

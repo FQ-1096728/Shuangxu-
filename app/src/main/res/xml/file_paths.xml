@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <!-- 只暴露导出目录，其它缓存/文件目录不对外 -->
+    <cache-path name="exports" path="exports/" />
+    <!-- 更新包单独一个目录，只把下载好的 APK 暴露给系统安装器 -->
+    <cache-path name="updates" path="updates/" />
+</paths>

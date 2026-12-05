@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- 通知栏小图标只能是白色剪影：一个打卡环 + 对勾 -->
+    <path
+        android:pathData="M12,3.4A8.6,8.6 0 1,1 12,20.6A8.6,8.6 0 1,1 12,3.4Z"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="1.7"
+        android:fillColor="@android:color/transparent" />
+    <path
+        android:pathData="M8.1,12.2L10.8,14.9L15.9,9.6"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="1.9"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:fillColor="@android:color/transparent" />
+</vector>

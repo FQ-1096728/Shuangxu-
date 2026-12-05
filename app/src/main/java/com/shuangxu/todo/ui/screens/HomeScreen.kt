@@ -1,0 +1,810 @@
+package com.shuangxu.todo.ui.screens
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.SystemUpdate
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.shuangxu.todo.data.Note
+import com.shuangxu.todo.data.Pages
+import com.shuangxu.todo.viewmodel.UpdateViewModel
+import com.shuangxu.todo.data.Todo
+import com.shuangxu.todo.ui.components.DraggableNavBar
+import com.shuangxu.todo.ui.components.TodoActionMenu
+import com.shuangxu.todo.ui.theme.LocalReduceMotion
+import com.shuangxu.todo.ui.theme.LocalShuangxuColors
+import com.shuangxu.todo.util.formatFullDate
+import com.shuangxu.todo.viewmodel.MainViewModel
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
+
+private fun sortTodos(list: List<Todo>): List<Todo> = list.sortedWith(
+    compareByDescending<Todo> { it.pinned }
+        .thenBy { it.primaryTime == 0L }
+        .thenBy { it.primaryTime }
+        .thenBy { it.priority }
+        .thenByDescending { it.createdAt }
+)
+
+@Composable
+fun HomeScreen(vm: MainViewModel, addRequests: Int = 0) {
+    val colors = LocalShuangxuColors.current
+    val todos by vm.todos.collectAsState()
+    val notes by vm.notes.collectAsState()
+    val prefs by vm.prefs.collectAsState()
+    val scope = rememberCoroutineScope()
+
+    var selectedPage by remember { mutableStateOf(prefs.navOrder.firstOrNull() ?: Pages.TODAY) }
+    var showSettings by remember { mutableStateOf(false) }
+    var showAdd by remember { mutableStateOf(false) }
+    var menuTodo by remember { mutableStateOf<Todo?>(null) }
+    var editingTodo by remember { mutableStateOf<Todo?>(null) }
+    /** 正在编辑的笔记；为 null 且 showAdd 为真时表示新建 */
+    var editingNote by remember { mutableStateOf<Note?>(null) }
+    /** 明明是从「霜记」页点加号进来的，面板就该直接落在笔记形态 */
+    var startInNoteMode by remember { mutableStateOf(false) }
+    /** 主页在「霜序」（待办）与「霜记」（笔记）之间切换 */
+    var notesMode by remember { mutableStateOf(false) }
+    /** 「关于软件」是设置页下面的独立一级页面 */
+    var showAbout by remember { mutableStateOf(false) }
+
+    // 更新流程独立成一个 VM：启动时自动查一次清单（只查不下载）
+    val updateVm: UpdateViewModel = viewModel()
+    val updateState by updateVm.state.collectAsStateWithLifecycle()
+
+    // 详情页的「修改」与长按菜单的「编辑」共用同一个入口
+    fun openEditor(todo: Todo) {
+        editingTodo = todo
+        showAdd = true
+    }
+
+    /** 面板关闭时把三种「带着什么内容进来」的状态一起清掉，否则下次会串味 */
+    fun closeAddPanel() {
+        showAdd = false
+        editingTodo = null
+        editingNote = null
+        startInNoteMode = false
+    }
+
+    // ---------------------------------------------------------------- 设置页转场
+    // reveal 是「设置页露出比例」的唯一真值：0 = 完全在右侧屏外，1 = 占满全屏。
+    // 用单一浮点状态而不是布尔 + 动画，好处是拖拽能直接写它（跟手），
+    // 松手再动画吸附，中途随时可以被下一次拖动打断，不会出现两套位置打架。
+    var reveal by remember { mutableFloatStateOf(0f) }
+    var settleJob by remember { mutableStateOf<Job?>(null) }
+    val reduceMotion = LocalReduceMotion.current
+
+    fun settleTo(target: Float, onDone: (() -> Unit)? = null) {
+        settleJob?.cancel()
+        if (reduceMotion) {
+            reveal = target
+            onDone?.invoke()
+            return
+        }
+        settleJob = scope.launch {
+            val anim = Animatable(reveal)
+            anim.animateTo(
+                targetValue = target,
+                animationSpec = spring(dampingRatio = 0.92f, stiffness = 360f)
+            ) {
+                reveal = value
+                // 收起时一接近屏外就把设置页移出组合：这样即便动画被下一次点击打断，
+                // 也不会卡在「看起来是主页、实际仍处于设置态、按返回没反应」的中间态。
+                if (target == 0f && value < 0.03f) onDone?.invoke()
+            }
+            if (target == 0f) onDone?.invoke()
+        }
+    }
+
+    fun openSettings() {
+        if (showSettings) return
+        // 上一次收起还没走完时接着当前露出比例推进，避免回到屏外再重滑一次
+        if (reveal < 0.001f) reveal = 0f
+        showSettings = true
+        settleTo(1f)
+    }
+
+    fun closeSettings() {
+        if (!showSettings) return
+        settleTo(0f) { showSettings = false }
+    }
+
+    // 返回键 / 侧边返回：先收浮层，再退设置页，再到「霜记」退回「霜序」，最后才轮到系统退出应用。
+    // 之前没有这一层，二级页面按返回会直接 finish() —— 就是「侧边返回总是退出软件」的原因。
+    BackHandler(enabled = showAbout || menuTodo != null || showSettings || notesMode) {
+        when {
+            showAbout -> showAbout = false
+            menuTodo != null -> menuTodo = null
+            showSettings -> closeSettings()
+            notesMode -> notesMode = false
+        }
+    }
+
+    // 小组件上的 + / 通知里的新建入口：每次外部请求 +1，就弹一次新建面板
+    LaunchedEffect(addRequests) {
+        if (addRequests > 0) showAdd = true
+    }
+
+    val pagerState = rememberPagerState(initialPage = 0, pageCount = { prefs.navOrder.size })
+
+    // 左右滑动 → 更新底部导航选中态
+    LaunchedEffect(pagerState) {
+        snapshotFlow { pagerState.currentPage }.collectLatest { index ->
+            prefs.navOrder.getOrNull(index)?.let { selectedPage = it }
+        }
+    }
+
+    // 拖动排序后 → 分页位置跟随当前页面
+    LaunchedEffect(prefs.navOrder) {
+        val index = prefs.navOrder.indexOf(selectedPage)
+        if (index >= 0 && pagerState.currentPage != index) {
+            pagerState.animateScrollToPage(index)
+        }
+    }
+
+    val todayTodos = remember(todos) { sortTodos(todos.filter { it.showInToday }) }
+    val activeTodos = remember(todos) { sortTodos(todos.filter { !it.done }) }
+    val doneTodos = remember(todos) { todos.filter { it.done }.sortedByDescending { it.doneAt } }
+    // 打卡任务永远不会有「完成」这一步，放进进度分母会让分母只增不减
+    val progressTodos = remember(todos) { todos.filter { !it.isHabit } }
+    val progressDone = remember(progressTodos) { progressTodos.count { it.done } }
+
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(colors.background)
+    ) {
+        val widthPx = constraints.maxWidth.toFloat()
+
+        // ---------------------------------------------------------- 主页
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    // 设置页推进时主页轻微左移 + 缩小 + 起圆角，形成前后层次（iOS push 的视差）
+                    val p = reveal
+                    translationX = -size.width * 0.06f * p
+                    val s = 1f - 0.045f * p
+                    scaleX = s
+                    scaleY = s
+                    transformOrigin = TransformOrigin(0.5f, 0.5f)
+                    if (p > 0.001f) {
+                        shape = RoundedCornerShape((22f * p).dp)
+                        clip = true
+                    } else {
+                        clip = false
+                    }
+                }
+                .drawBehind {
+                // 柔光背景：直接用径向渐变从中心向外衰减到全透明，
+                // 不再用「裁剪圆形 + blur」——那种做法会在图层边界留下一条硬边。
+                val glowA = if (colors.isDark) 0.26f else 0.34f
+                val glowB = if (colors.isDark) 0.20f else 0.28f
+                fun softGlow(color: Color, alpha: Float, center: Offset, radius: Float) {
+                    drawRect(
+                        brush = Brush.radialGradient(
+                            colorStops = arrayOf(
+                                0.0f to color.copy(alpha = alpha),
+                                0.35f to color.copy(alpha = alpha * 0.62f),
+                                0.68f to color.copy(alpha = alpha * 0.22f),
+                                1.0f to Color.Transparent
+                            ),
+                            center = center,
+                            radius = radius
+                        )
+                    )
+                }
+                // 左上
+                softGlow(
+                    color = colors.glowStart,
+                    alpha = glowA,
+                    center = Offset(size.width * 0.05f, size.height * 0.015f),
+                    radius = size.width * 0.95f
+                )
+                // 右下：与左上同一套衰减，收在栏底之下，不再露出一条边
+                softGlow(
+                    color = colors.glowEnd,
+                    alpha = glowB,
+                    center = Offset(size.width * 0.96f, size.height * 1.02f),
+                    radius = size.width * 0.92f
+                )
+            }
+            .then(if (menuTodo != null) Modifier.blur(14.dp) else Modifier)
+    ) {
+            Column(modifier = Modifier.fillMaxSize()) {
+                HomeTopBar(
+                    subtitle = formatFullDate(System.currentTimeMillis()),
+                    progress = if (notesMode) "共 ${notes.size} 条笔记"
+                    else "已完成 $progressDone/${progressTodos.size}",
+                    notesMode = notesMode,
+                    onToggleMode = { notesMode = !notesMode },
+                    onSettings = { openSettings() }
+                )
+
+                // 自动检查到新版时的一行提示；点「稍后」就不再出现，直到下次手动检查
+                if (updateState.showBanner) {
+                    UpdateBanner(
+                        version = updateState.info?.versionName.orEmpty(),
+                        onOpen = { showAbout = true },
+                        onDismiss = { updateVm.dismissBanner() }
+                    )
+                }
+
+                Box(modifier = Modifier.weight(1f)) {
+                // 「霜序」（待办）与「霜记」（笔记）两套视图互斥淡入淡出。
+                // 用 AnimatedVisibility 而不是叠两层改 alpha：不可见时会被移出组合，
+                // 底层列表既不会被误触，也不会白占一层绘制。
+                SceneSwitcher(
+                    visible = !notesMode,
+                    enter = fadeIn(animationSpec = tween(durationMillis = 220)),
+                    exit = fadeOut(animationSpec = tween(durationMillis = 160))
+                ) {
+                Column(modifier = Modifier.fillMaxSize()) {
+                Box(modifier = Modifier.weight(1f)) {
+                HorizontalPager(
+                    state = pagerState,
+                    modifier = Modifier.fillMaxSize()
+                ) { pageIndex ->
+                    when (prefs.navOrder.getOrNull(pageIndex)) {
+                        Pages.TODAY -> TodoListScreen(
+                            todos = todayTodos,
+                            emptyText = "今日清空，霜序安宁",
+                            onToggle = vm::toggle,
+                            onLongClick = { menuTodo = it },
+                            onEdit = { openEditor(it) },
+                            onDuplicate = { vm.duplicate(it.id) },
+                            onDelete = { vm.delete(it.id) }
+                        )
+                        Pages.ALL -> AllTodosScreen(
+                            todos = activeTodos,
+                            emptyText = "还没有待办，点右下角添加",
+                            onToggle = vm::toggle,
+                            onLongClick = { menuTodo = it },
+                            onEdit = { openEditor(it) },
+                            onDuplicate = { vm.duplicate(it.id) },
+                            onDelete = { vm.delete(it.id) }
+                        )
+                        Pages.DONE -> TodoListScreen(
+                            todos = doneTodos,
+                            emptyText = "已完成的事项会出现在这里",
+                            onToggle = vm::toggle,
+                            onLongClick = { menuTodo = it },
+                            onEdit = { openEditor(it) },
+                            onDuplicate = { vm.duplicate(it.id) },
+                            onDelete = { vm.delete(it.id) }
+                        )
+                        Pages.CALENDAR -> CalendarScreen(
+                            todos = todos,
+                            onToggle = vm::toggle,
+                            onLongClick = { menuTodo = it },
+                            onEdit = { openEditor(it) },
+                            onDuplicate = { vm.duplicate(it.id) },
+                            onDelete = { vm.delete(it.id) }
+                        )
+                        else -> Unit
+                    }
+                }
+                    // 滚动边缘渐隐：浮动导航栏覆盖列表时，用渐隐代替 1px 分隔线
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .height(24.dp)
+                            .background(
+                                Brush.verticalGradient(
+                                    listOf(Color.Transparent, colors.background)
+                                )
+                            )
+                    )
+                }
+
+                DraggableNavBar(
+                    order = prefs.navOrder,
+                    selected = selectedPage,
+                    onSelect = { page ->
+                        selectedPage = page
+                        val index = prefs.navOrder.indexOf(page)
+                        if (index >= 0) scope.launch { pagerState.animateScrollToPage(index) }
+                    },
+                    onAdd = {
+                        editingNote = null
+                        startInNoteMode = false
+                        showAdd = true
+                    },
+                    hapticEnabled = prefs.hapticFeedback
+                )
+                }
+                }
+
+                SceneSwitcher(
+                    visible = notesMode,
+                    enter = fadeIn(animationSpec = tween(durationMillis = 220)) +
+                        slideInVertically(animationSpec = tween(durationMillis = 240)) { it / 36 },
+                    exit = fadeOut(animationSpec = tween(durationMillis = 140))
+                ) {
+                    NoteScreen(
+                        notes = notes,
+                        onEdit = {
+                            editingNote = it
+                            startInNoteMode = true
+                            showAdd = true
+                        },
+                        onDelete = { vm.deleteNote(it) },
+                        onTogglePin = { vm.toggleNotePin(it) },
+                        onAdd = {
+                            editingNote = null
+                            startInNoteMode = true
+                            showAdd = true
+                        },
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+                }
+        }
+        }
+
+        // 变暗遮罩：让被推开的首页后退一层，点空白处也能返回
+        if (reveal > 0.001f) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.16f * reveal))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) { if (showSettings) closeSettings() }
+            )
+        }
+
+        // ---------------------------------------------------------- 设置页（自右推入）
+        if (showSettings) {
+            val pushed = 1f - reveal
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer { translationX = size.width * pushed }
+            ) {
+                // 左缘投影：画在页面左外侧，不参与裁剪；推到满屏时自然移出屏幕
+                Spacer(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .drawBehind {
+                            val w = 26.dp.toPx()
+                            drawRect(
+                                brush = Brush.horizontalGradient(
+                                    0f to Color.Black.copy(alpha = 0.20f * pushed),
+                                    1f to Color.Transparent,
+                                    startX = -w,
+                                    endX = 0f
+                                ),
+                                topLeft = Offset(-w, 0f),
+                                size = Size(w, size.height)
+                            )
+                        }
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clip(
+                            RoundedCornerShape(
+                                topStart = (26f * pushed).dp,
+                                bottomStart = (26f * pushed).dp
+                            )
+                        )
+                ) {
+                    SettingsScreen(
+                        vm = vm,
+                        onBack = { closeSettings() },
+                        onOpenAbout = { showAbout = true }
+                    )
+                }
+            }
+
+            // 左侧边缘右滑返回：只接管 28dp 边缘、且从返回按钮下方开始，
+            // 页面里的滑杆、列表纵向滚动和左上角返回按钮都不会被抢走
+            Box(
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .fillMaxHeight()
+                    .width(28.dp)
+                    .padding(top = 88.dp)
+                    .pointerInput(widthPx) {
+                        detectHorizontalDragGestures(
+                            onDragStart = { settleJob?.cancel() },
+                            onHorizontalDrag = { change, dragAmount ->
+                                change.consume()
+                                reveal = (reveal - dragAmount / widthPx).coerceIn(0f, 1f)
+                            },
+                            onDragEnd = {
+                                if (reveal < 0.72f) closeSettings() else settleTo(1f)
+                            },
+                            onDragCancel = {
+                                if (reveal < 0.72f) closeSettings() else settleTo(1f)
+                            }
+                        )
+                    }
+            )
+        }
+
+        if (showAdd) {
+            AddTodoDialog(
+                initial = editingTodo,
+                initialNote = editingNote,
+                startInNote = startInNoteMode,
+                customTags = prefs.customTags,
+                onAddCustomTag = vm::addCustomTag,
+                onDismiss = { closeAddPanel() },
+                onConfirmNote = { draft ->
+                    if (draft.id == null) {
+                        vm.addNote(
+                            title = draft.title,
+                            content = draft.content,
+                            tags = draft.tags,
+                            pinned = draft.pinned
+                        )
+                    } else {
+                        vm.findNote(draft.id)?.let { current ->
+                            vm.updateNote(
+                                current.copy(
+                                    title = draft.title,
+                                    content = draft.content,
+                                    tags = draft.tags,
+                                    pinned = draft.pinned
+                                )
+                            )
+                        }
+                    }
+                    closeAddPanel()
+                },
+                onConfirm = { draft ->
+                    if (draft.id == null) {
+                        vm.add(
+                            title = draft.title,
+                            note = draft.note,
+                            dueAt = draft.dueAt,
+                            priority = draft.priority,
+                            startAt = draft.startAt,
+                            endAt = draft.endAt,
+                            allDay = draft.allDay,
+                            reminderMinutes = draft.reminderMinutes,
+                            repeatRule = draft.repeatRule,
+                            tags = draft.tags,
+                            pinned = draft.pinned,
+                            kind = draft.kind,
+                            spanStartDay = draft.spanStartDay,
+                            spanEndDay = draft.spanEndDay,
+                            remindMinuteOfDay = draft.remindMinuteOfDay
+                        )
+                    } else {
+                        vm.find(draft.id)?.let { current ->
+                            vm.update(
+                                current.copy(
+                                    title = draft.title,
+                                    note = draft.note,
+                                    dueAt = draft.dueAt,
+                                    startAt = draft.startAt,
+                                    endAt = draft.endAt,
+                                    allDay = draft.allDay,
+                                    priority = draft.priority,
+                                    reminderMinutes = draft.reminderMinutes,
+                                    repeatRule = draft.repeatRule,
+                                    tags = draft.tags,
+                                    pinned = draft.pinned,
+                                    kind = draft.kind,
+                                    spanStartDay = draft.spanStartDay,
+                                    spanEndDay = draft.spanEndDay,
+                                    remindMinuteOfDay = if (draft.remindMinuteOfDay >= 0) {
+                                        draft.remindMinuteOfDay
+                                    } else null
+                                )
+                            )
+                        }
+                    }
+                    closeAddPanel()
+                }
+            )
+        }
+
+        menuTodo?.let { todo ->
+            TodoActionMenu(
+                todo = todo,
+                onEdit = {
+                    openEditor(todo)
+                    menuTodo = null
+                },
+                onDuplicate = {
+                    vm.duplicate(todo.id)
+                    menuTodo = null
+                },
+                onDelete = {
+                    vm.delete(todo.id)
+                    menuTodo = null
+                },
+                onDismiss = { menuTodo = null }
+            )
+        }
+
+        // ---------------------------------------------------------- 关于软件（压在最上层）
+        AnimatedVisibility(
+            visible = showAbout,
+            enter = slideInHorizontally(animationSpec = tween(260, easing = FastOutSlowInEasing)) { it } +
+                fadeIn(animationSpec = tween(180)),
+            exit = slideOutHorizontally(animationSpec = tween(220, easing = FastOutSlowInEasing)) { it } +
+                fadeOut(animationSpec = tween(140))
+        ) {
+            AboutScreen(vm = updateVm, onBack = { showAbout = false })
+        }
+    }
+}
+
+/**
+ * 场景切换容器。
+ *
+ * 在 Box 里直接调 AnimatedVisibility 会撞上 ColumnScope 的同名扩展（外层有个 Column 的
+ * 隐式接收者在作用域内），编译器会选中扩展然后报「不能在隐式接收者上调用」。
+ * 包一层普通函数，函数体里不再有 ColumnScope，解析到的是顶层版本。
+ */
+/** 发现新版本时的一行提示：不打断当前操作，点右侧进入关于页，点 × 本次不再提示 */
+@Composable
+private fun UpdateBanner(version: String, onOpen: () -> Unit, onDismiss: () -> Unit) {
+    val colors = LocalShuangxuColors.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp, vertical = 2.dp)
+            .height(44.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(colors.accentSoft)
+            .clickable { onOpen() }
+            .padding(start = 14.dp, end = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            Icons.Rounded.SystemUpdate,
+            contentDescription = null,
+            tint = colors.accent,
+            modifier = Modifier.size(18.dp)
+        )
+        Spacer(Modifier.width(8.dp))
+        Text(
+            text = "发现新版本 $version",
+            style = MaterialTheme.typography.bodyMedium,
+            color = colors.accent,
+            modifier = Modifier.weight(1f)
+        )
+        Text(
+            text = "去更新",
+            style = MaterialTheme.typography.labelLarge,
+            color = colors.accent,
+            fontWeight = FontWeight.SemiBold
+        )
+        Box(
+            modifier = Modifier
+                .size(32.dp)
+                .clip(CircleShape)
+                .clickable { onDismiss() },
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                Icons.Rounded.Close,
+                contentDescription = "稍后",
+                tint = colors.accent.copy(alpha = 0.7f),
+                modifier = Modifier.size(16.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun SceneSwitcher(
+    visible: Boolean,
+    enter: EnterTransition,
+    exit: ExitTransition,
+    content: @Composable () -> Unit
+) {
+    AnimatedVisibility(visible = visible, enter = enter, exit = exit) {
+        content()
+    }
+}
+
+@Composable
+private fun HomeTopBar(
+    subtitle: String,
+    progress: String,
+    notesMode: Boolean,
+    onToggleMode: () -> Unit,
+    onSettings: () -> Unit
+) {
+    val colors = LocalShuangxuColors.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .statusBarsPadding()
+            .padding(horizontal = 24.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            TitleFlipButton(notesMode = notesMode, onClick = onToggleMode)
+            Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = colors.textSecondary)
+        }
+        Text(progress, style = MaterialTheme.typography.labelMedium, color = colors.textSecondary)
+        Spacer(Modifier.width(12.dp))
+        Box(
+            modifier = Modifier
+                .size(44.dp)
+                .clip(CircleShape)
+                .background(colors.surfaceStrong)
+                .clickable { onSettings() },
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(Icons.Rounded.Settings, contentDescription = "设置", tint = colors.textPrimary, modifier = Modifier.size(21.dp))
+        }
+    }
+}
+
+/**
+ * 「霜序 ⇄ 霜记」标题按钮。
+ *
+ * 「霜」字始终不动，只有第二个字在两个词之间翻转 —— 这是一个词的两个形态，
+ * 不是两个不同页面的标题，所以只换一个字能让人一眼看出「还在同一个地方」。
+ */
+@Composable
+private fun TitleFlipButton(notesMode: Boolean, onClick: () -> Unit) {
+    val colors = LocalShuangxuColors.current
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val pressScale by animateFloatAsState(
+        targetValue = if (pressed) 0.96f else 1f,
+        animationSpec = spring(dampingRatio = 1f, stiffness = 1400f),
+        label = "title-press"
+    )
+    val style = MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.SemiBold)
+
+    Row(
+        modifier = Modifier
+            .graphicsLayer {
+                scaleX = pressScale
+                scaleY = pressScale
+                // 锚在左端：放大缩小时左边缘不跟着晃
+                transformOrigin = TransformOrigin(0f, 0.5f)
+            }
+            .clickable(interactionSource = interaction, indication = null) { onClick() },
+        verticalAlignment = Alignment.Bottom
+    ) {
+        Text(text = "霜", style = style, color = colors.textPrimary)
+        FlipGlyph(flipped = notesMode, style = style, color = colors.textPrimary)
+    }
+}
+
+/**
+ * 一个字的两层叠放：翻转前半程旧字倒下，后半程新字立起。
+ *
+ * 两层一直存在（不靠 if 切换），只是 alpha 在中点互换 —— 中点两个字都是 90° 侧边，
+ * 几乎是一条线，换层的瞬间看不出来，因此不会出现「闪一下」。
+ */
+@Composable
+private fun FlipGlyph(
+    flipped: Boolean,
+    style: TextStyle,
+    color: Color
+) {
+    val reduceMotion = LocalReduceMotion.current
+    val progress by animateFloatAsState(
+        targetValue = if (flipped) 1f else 0f,
+        animationSpec = if (reduceMotion) tween(durationMillis = 1)
+        else tween(durationMillis = 380, easing = FastOutSlowInEasing),
+        label = "glyph-flip"
+    )
+    // 0 → 0.5 是旧字倒下，0.5 → 1 是新字立起
+    val first = (progress / 0.5f).coerceIn(0f, 1f)
+    val second = ((progress - 0.5f) / 0.5f).coerceIn(0f, 1f)
+
+    Box {
+        GlyphLayer(
+            text = "序",
+            rotationX = -90f * first,
+            alpha = if (progress < 0.5f) 1f else 0f,
+            lift = -0.16f * first,
+            style = style,
+            color = color
+        )
+        GlyphLayer(
+            text = "记",
+            rotationX = 90f * (1f - second),
+            alpha = if (progress >= 0.5f) 1f else 0f,
+            lift = 0.16f * (1f - second),
+            style = style,
+            color = color
+        )
+    }
+}
+
+@Composable
+private fun GlyphLayer(
+    text: String,
+    rotationX: Float,
+    alpha: Float,
+    lift: Float,
+    style: TextStyle,
+    color: Color
+) {
+    Text(
+        text = text,
+        style = style,
+        color = color,
+        modifier = Modifier.graphicsLayer {
+            this.rotationX = rotationX
+            this.alpha = alpha
+            // 轴放在底边：字像纸片一样从下往上翻过去
+            transformOrigin = TransformOrigin(0.5f, 1f)
+            cameraDistance = 16f * density
+            translationY = size.height * lift
+        }
+    )
+}

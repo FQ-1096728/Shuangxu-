@@ -1,0 +1,251 @@
+package com.shuangxu.todo.ui.screens
+
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import com.shuangxu.todo.ui.components.MiCard
+import com.shuangxu.todo.ui.components.swipeBack
+import com.shuangxu.todo.ui.theme.LocalShuangxuColors
+import com.shuangxu.todo.ui.util.rememberSystemNav
+import com.shuangxu.todo.widget.WidgetDataHelper
+import com.shuangxu.todo.widget.WidgetKind
+import com.shuangxu.todo.widget.WidgetRefresh
+
+/**
+ * 小组件预览。
+ *
+ * 这里不是画一张示意mock，而是把真实布局 [WidgetDataHelper.build] 出来的 RemoteViews
+ * 交给 AndroidView 解析出来——桌面上长什么样、这里就长什么样。
+ * 如果这里正常而桌面空白，基本可以断定是启动器/权限侧的问题，而不是应用内布局问题。
+ */
+@Composable
+fun WidgetPreviewScreen(onBack: () -> Unit) {
+    val colors = LocalShuangxuColors.current
+    val context = LocalContext.current
+    var report by remember { mutableStateOf("") }
+    var rebuildTick by remember { mutableIntStateOf(0) }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(colors.miBackground)
+            .statusBarsPadding()
+            .swipeBack(onBack)
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(colors.miCardAlt)
+                    .clickable { onBack() },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    Icons.AutoMirrored.Rounded.ArrowBack,
+                    contentDescription = "返回",
+                    tint = colors.miTextPrimary,
+                    modifier = Modifier.size(24.dp)
+                )
+            }
+            Spacer(Modifier.width(10.dp))
+            Text(
+                "桌面小部件",
+                style = MaterialTheme.typography.headlineMedium,
+                color = colors.miTextPrimary,
+                fontWeight = FontWeight.Bold
+            )
+        }
+
+        Text(
+            "长按桌面空白处 → 小组件 → 霜序。下面渲染的是真实小组件内容（与桌面同一套布局与数据），" +
+                "点按被禁用，不会误改待办。",
+            style = MaterialTheme.typography.bodyMedium,
+            color = colors.miTextSecondary,
+            modifier = Modifier.padding(bottom = 12.dp)
+        )
+
+        PreviewTitle("速览 · 2×2")
+        RealWidgetPreview(WidgetKind.SMALL, 156.dp, rebuildTick)
+
+        Spacer(Modifier.height(18.dp))
+        PreviewTitle("清单 · 4×2")
+        RealWidgetPreview(WidgetKind.MEDIUM, 300.dp, rebuildTick)
+
+        Spacer(Modifier.height(18.dp))
+        PreviewTitle("全景 · 4×4")
+        RealWidgetPreview(WidgetKind.LARGE, 300.dp, rebuildTick)
+
+        Spacer(Modifier.height(20.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            ActionPill("运行自检", colors.accent, Color.White, Modifier.weight(1f)) {
+                report = WidgetDataHelper.selfCheck(context)
+            }
+            ActionPill("刷新桌面", colors.miCardAlt, colors.miTextPrimary, Modifier.weight(1f)) {
+                WidgetRefresh.updateAll(context, "设置页手动刷新")
+                rebuildTick += 1
+                report = "已推送一次刷新：\n" + WidgetRefresh.describe(context)
+            }
+        }
+
+        if (report.isNotBlank()) {
+            Spacer(Modifier.height(12.dp))
+            MiCard(modifier = Modifier.fillMaxWidth(), radius = 16.dp, color = colors.miCardAlt) {
+                Text(
+                    report,
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 11.sp,
+                    lineHeight = 16.sp,
+                    color = colors.miTextPrimary,
+                    modifier = Modifier.padding(12.dp)
+                )
+            }
+        }
+
+        Spacer(Modifier.height(14.dp))
+        Text(
+            "桌面上添加了却一直空白时：先在这里点「运行自检」。自检正常 → 在桌面删除旧实例重新添加；" +
+                "自检报错 → 「设置 → 诊断与日志 → 导出运行日志」把文件发我。",
+            style = MaterialTheme.typography.bodySmall,
+            color = colors.miTextSecondary
+        )
+
+        // 三键导航条会盖住底部说明，按系统导航区让位
+        Spacer(Modifier.height(32.dp + rememberSystemNav().bottomSpace))
+    }
+}
+
+@Composable
+private fun RealWidgetPreview(kind: WidgetKind, width: Dp, rebuildTick: Int) {
+    val context = LocalContext.current
+    val colors = LocalShuangxuColors.current
+    val height = when (kind) {
+        WidgetKind.SMALL -> width
+        WidgetKind.MEDIUM -> width * 0.5f
+        WidgetKind.LARGE -> width
+    }
+
+    key(kind, rebuildTick) {
+        val views = remember(kind, rebuildTick) {
+            runCatching { WidgetDataHelper.build(context, kind) }.getOrNull()
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(height + 8.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            if (views == null) {
+                Text(
+                    "该布局渲染失败，请点「运行自检」查看原因",
+                    color = colors.miTextSecondary,
+                    fontSize = 12.sp
+                )
+            } else {
+                Box(modifier = Modifier.width(width).height(height)) {
+                    AndroidView(
+                        modifier = Modifier.fillMaxSize(),
+                        factory = { ctx ->
+                            FrameLayout(ctx).apply {
+                                layoutParams = ViewGroup.LayoutParams(
+                                    ViewGroup.LayoutParams.MATCH_PARENT,
+                                    ViewGroup.LayoutParams.MATCH_PARENT
+                                )
+                                runCatching { addView(views.apply(ctx, this)) }
+                            }
+                        }
+                    )
+                    // 预览里屏蔽点击：避免顺手把待办勾掉
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null
+                            ) { }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ActionPill(
+    text: String,
+    background: Color,
+    contentColor: Color,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    Box(
+        modifier = modifier
+            .height(44.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(background)
+            .clickable { onClick() },
+        contentAlignment = Alignment.Center
+    ) {
+        Text(text, color = contentColor, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+@Composable
+private fun PreviewTitle(text: String) {
+    val colors = LocalShuangxuColors.current
+    Text(
+        text,
+        style = MaterialTheme.typography.titleMedium,
+        color = colors.miTextPrimary,
+        fontWeight = FontWeight.SemiBold,
+        modifier = Modifier.padding(bottom = 8.dp)
+    )
+}

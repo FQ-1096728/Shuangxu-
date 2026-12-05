@@ -1,0 +1,246 @@
+package com.shuangxu.todo.update
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
+import androidx.core.content.FileProvider
+import com.google.gson.JsonParser
+import com.shuangxu.todo.BuildConfig
+import com.shuangxu.todo.util.AppLog
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+import java.security.MessageDigest
+import kotlin.coroutines.coroutineContext
+
+/** 远程版本清单（仓库根目录 version.json） */
+data class UpdateInfo(
+    val versionCode: Int,
+    val versionName: String,
+    val notes: String,
+    val apkUrl: String,
+    val sizeBytes: Long,
+    val sha256: String,
+    val publishedAt: String,
+    /** 低于此 versionCode 的版本被强制提示（可选，缺省 0 表示不强制） */
+    val minVersionCode: Int
+) {
+    val hasUpdate: Boolean get() = versionCode > BuildConfig.VERSION_CODE
+    val forced: Boolean get() = minVersionCode > BuildConfig.VERSION_CODE
+}
+
+data class CheckResult(
+    val info: UpdateInfo? = null,
+    val source: UpdateSource? = null,
+    val error: String? = null
+)
+
+/**
+ * 版本清单的拉取、APK 下载与安装拉起。
+ *
+ * 全部用 HttpURLConnection：只发两个 GET，没有必要为此引入 OkHttp。
+ * 换源策略是「按顺序试，第一个成功的就用它」——某个加速线路挂了不会让整个检查失败。
+ */
+object UpdateChecker {
+
+    private const val UA = "Shuangxu-Android-Updater"
+    private const val CONNECT_TIMEOUT = 8_000
+    private const val READ_TIMEOUT = 15_000
+
+    /** 依次尝试给定源，返回第一个成功的结果 */
+    suspend fun check(sources: List<UpdateSource>): CheckResult = withContext(Dispatchers.IO) {
+        var lastError: String? = null
+        for (source in sources) {
+            try {
+                val info = fetchManifest(source)
+                AppLog.i("Update", "清单拉取成功：${source.label} · ${info.versionName}")
+                return@withContext CheckResult(info = info, source = source)
+            } catch (t: Throwable) {
+                lastError = t.message ?: t.javaClass.simpleName
+                AppLog.w("Update", "清单拉取失败：${source.label} · $lastError")
+            }
+        }
+        CheckResult(error = lastError ?: "未知错误")
+    }
+
+    private fun fetchManifest(source: UpdateSource): UpdateInfo {
+        val conn = (URL(source.manifestUrl()).openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = CONNECT_TIMEOUT
+            readTimeout = READ_TIMEOUT
+            instanceFollowRedirects = true
+            setRequestProperty("User-Agent", UA)
+            setRequestProperty("Accept", "application/json")
+            setRequestProperty("Cache-Control", "no-cache")
+        }
+        try {
+            val code = conn.responseCode
+            if (code !in 200..299) {
+                throw IllegalStateException("HTTP $code")
+            }
+            val text = conn.inputStream.bufferedReader().use { it.readText() }
+            val obj = JsonParser.parseString(text).asJsonObject
+            val apk = obj.get("apk")?.asString.orEmpty()
+            if (apk.isBlank()) throw IllegalStateException("清单缺少 apk 地址")
+            return UpdateInfo(
+                versionCode = obj.get("versionCode")?.asInt ?: 0,
+                versionName = obj.get("versionName")?.asString.orEmpty(),
+                notes = obj.get("notes")?.asString.orEmpty(),
+                apkUrl = apk,
+                sizeBytes = obj.get("size")?.asLong ?: 0L,
+                sha256 = obj.get("sha256")?.asString.orEmpty(),
+                publishedAt = obj.get("publishedAt")?.asString.orEmpty(),
+                minVersionCode = obj.get("minVersionCode")?.asInt ?: 0
+            )
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    /**
+     * 下载 APK 到 cacheDir/updates。
+     *
+     * 与 check 一样按顺序换源；下载完校验 sha256（清单里有才校验），
+     * 校验不过就删掉重来下一个源——半截文件和被篡改的包都不会被交给安装器。
+     */
+    suspend fun download(
+        context: Context,
+        info: UpdateInfo,
+        sources: List<UpdateSource>,
+        onProgress: (Float) -> Unit
+    ): File = withContext(Dispatchers.IO) {
+        val dir = File(context.cacheDir, "updates").apply { mkdirs() }
+        // 清掉上一版遗留的安装包，避免缓存无限增长
+        dir.listFiles()?.forEach { if (it.name != fileNameOf(info)) it.delete() }
+
+        var lastError: Throwable? = null
+        for (source in sources) {
+            val target = File(dir, fileNameOf(info))
+            try {
+                if (target.exists() && target.length() == info.sizeBytes && info.sizeBytes > 0L) {
+                    onProgress(1f)
+                    return@withContext target
+                }
+                target.delete()
+                downloadFrom(source.downloadUrl(info.apkUrl), target, info.sizeBytes, onProgress)
+                if (info.sha256.isNotBlank()) {
+                    val actual = sha256Of(target)
+                    if (!actual.equals(info.sha256, ignoreCase = true)) {
+                        target.delete()
+                        throw IllegalStateException("校验失败（sha256 不一致）")
+                    }
+                }
+                AppLog.i("Update", "下载完成：${source.label} · ${target.length()} 字节")
+                onProgress(1f)
+                return@withContext target
+            } catch (t: Throwable) {
+                lastError = t
+                AppLog.w("Update", "下载失败：${source.label} · ${t.message}")
+                runCatching { target.delete() }
+                coroutineContext.ensureActive()
+            }
+        }
+        throw lastError ?: IllegalStateException("所有下载源均失败")
+    }
+
+    private suspend fun downloadFrom(url: String, target: File, expected: Long, onProgress: (Float) -> Unit) {
+        val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = CONNECT_TIMEOUT
+            readTimeout = READ_TIMEOUT
+            instanceFollowRedirects = true
+            setRequestProperty("User-Agent", UA)
+        }
+        try {
+            val code = conn.responseCode
+            if (code !in 200..299) throw IllegalStateException("HTTP $code")
+            val total = conn.contentLengthLong.takeIf { it > 0L } ?: expected
+            var written = 0L
+            conn.inputStream.use { input ->
+                target.outputStream().use { output ->
+                    val buffer = ByteArray(64 * 1024)
+                    var read: Int
+                    var lastTick = 0f
+                    while (input.read(buffer).also { read = it } > 0) {
+                        coroutineContext.ensureActive()
+                        output.write(buffer, 0, read)
+                        written += read
+                        if (total > 0L) {
+                            val p = (written.toFloat() / total).coerceIn(0f, 0.99f)
+                            // 每 1% 才回调一次，避免高频刷新拖慢 UI
+                            if (p - lastTick > 0.01f || written == total) {
+                                lastTick = p
+                                onProgress(p)
+                            }
+                        }
+                    }
+                }
+            }
+            if (total > 0L && written != total) {
+                throw IllegalStateException("下载不完整（$written/$total）")
+            }
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    fun fileNameOf(info: UpdateInfo): String = "shuangxu-${info.versionName}.apk"
+
+    private fun sha256Of(file: File): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { input ->
+            val buffer = ByteArray(64 * 1024)
+            var read: Int
+            while (input.read(buffer).also { read = it } > 0) digest.update(buffer, 0, read)
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
+    }
+
+    // ---------------------------------------------------------------- 安装
+
+    fun canInstall(context: Context): Boolean =
+        context.packageManager.canRequestPackageInstalls()
+
+    /** 系统里「安装未知应用」没给权限时，跳到对应的开关页 */
+    fun openInstallPermission(context: Context) {
+        runCatching {
+            context.startActivity(
+                Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES)
+                    .setData(Uri.parse("package:${context.packageName}"))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        }.onFailure {
+            runCatching {
+                context.startActivity(
+                    Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                )
+            }
+            AppLog.w("Update", "无法打开安装权限页：${it.message}")
+        }
+    }
+
+    /**
+     * 拉起系统安装器。
+     *
+     * @return false 表示被「安装未知应用」权限拦住，已跳转到授权页
+     */
+    fun install(context: Context, file: File): Boolean {
+        if (!canInstall(context)) {
+            openInstallPermission(context)
+            return false
+        }
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+        val intent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(uri, "application/vnd.android.package-archive")
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        return runCatching { context.startActivity(intent) }
+            .onFailure { AppLog.w("Update", "拉起安装器失败：${it.message}") }
+            .isSuccess
+    }
+}

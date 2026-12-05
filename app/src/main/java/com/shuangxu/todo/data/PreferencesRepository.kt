@@ -1,0 +1,108 @@
+package com.shuangxu.todo.data
+
+import android.content.Context
+import com.google.gson.Gson
+import com.google.gson.reflect.TypeToken
+import com.shuangxu.todo.widget.WidgetRefresh
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+/** 导航栏页面标识 */
+object Pages {
+    const val TODAY = "today"
+    const val ALL = "all"
+    const val DONE = "done"
+    const val CALENDAR = "calendar"
+
+    val DEFAULT_ORDER = listOf(TODAY, ALL, DONE, CALENDAR)
+}
+
+/** 应用偏好设置。themeMode: 0=跟随系统 1=浅色 2=深色 */
+data class AppPrefs(
+    val cornerRadius: Int = 22,
+    val navOrder: List<String> = Pages.DEFAULT_ORDER,
+    val islandEnabled: Boolean = true,
+    val widgetShowDone: Boolean = false,
+    val hapticFeedback: Boolean = true,
+    val themeMode: Int = 0,
+    val customTags: List<String> = emptyList(),
+    /** 运行日志保留天数，0 表示不按日期清理 */
+    val logRetentionDays: Int = 14
+)
+
+class PreferencesRepository private constructor(private val context: Context) {
+
+    private val sharedPrefs = context.getSharedPreferences("shuangxu_prefs", Context.MODE_PRIVATE)
+    private val gson = Gson()
+
+    private val _prefs = MutableStateFlow(load())
+    val prefs: StateFlow<AppPrefs> = _prefs.asStateFlow()
+
+    private fun load(): AppPrefs = try {
+        val json = sharedPrefs.getString(KEY_DATA, null)
+        if (json.isNullOrBlank()) AppPrefs()
+        else {
+            val loaded = gson.fromJson<AppPrefs>(json, object : TypeToken<AppPrefs>() {}.type) ?: AppPrefs()
+            // 兼容旧版本里缺失或重复的页面顺序
+            val order = loaded.navOrder.distinct().filter { it in Pages.DEFAULT_ORDER }
+            loaded.copy(navOrder = if (order.size == Pages.DEFAULT_ORDER.size) order else Pages.DEFAULT_ORDER)
+        }
+    } catch (e: Exception) {
+        AppPrefs()
+    }
+
+    private fun save(next: AppPrefs) {
+        _prefs.value = next
+        sharedPrefs.edit().putString(KEY_DATA, gson.toJson(next)).apply()
+        WidgetRefresh.request(context)
+    }
+
+    fun setCornerRadius(value: Int) {
+        save(_prefs.value.copy(cornerRadius = value.coerceIn(4, 40)))
+    }
+
+    /** 拖动导航栏后保存新的页面顺序 */
+    fun setNavOrder(order: List<String>) {
+        if (order.size != Pages.DEFAULT_ORDER.size) return
+        save(_prefs.value.copy(navOrder = order))
+    }
+
+    fun setIslandEnabled(enabled: Boolean) {
+        save(_prefs.value.copy(islandEnabled = enabled))
+    }
+
+    fun setWidgetShowDone(show: Boolean) {
+        save(_prefs.value.copy(widgetShowDone = show))
+    }
+
+    fun setHapticFeedback(enabled: Boolean) {
+        save(_prefs.value.copy(hapticFeedback = enabled))
+    }
+
+    fun setThemeMode(mode: Int) {
+        save(_prefs.value.copy(themeMode = mode.coerceIn(0, 2)))
+    }
+
+    fun setLogRetentionDays(days: Int) {
+        save(_prefs.value.copy(logRetentionDays = days.coerceIn(0, 365)))
+        com.shuangxu.todo.util.AppLog.setRetentionDays(days)
+    }
+
+    fun addCustomTag(tag: String) {
+        val value = tag.trim().take(12)
+        if (value.isBlank() || value in _prefs.value.customTags) return
+        save(_prefs.value.copy(customTags = _prefs.value.customTags + value))
+    }
+
+    companion object {
+        private const val KEY_DATA = "data"
+
+        @Volatile
+        private var instance: PreferencesRepository? = null
+
+        fun get(context: Context): PreferencesRepository = instance ?: synchronized(this) {
+            instance ?: PreferencesRepository(context.applicationContext).also { instance = it }
+        }
+    }
+}

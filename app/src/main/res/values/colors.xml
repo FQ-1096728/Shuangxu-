@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="window_bg">#F5F3FB</color>
+
+    <!-- 小组件资源: values / values-night 同名, 系统切换深色模式时自动生效 -->
+    <color name="widget_surface">#ECFFFFFF</color>
+    <color name="widget_text_primary">#211E33</color>
+    <color name="widget_text_secondary">#706C87</color>
+    <color name="widget_accent">#7566E8</color>
+    <color name="widget_divider">#217566E8</color>
+    <color name="widget_check_bg">#147566E8</color>
+    <color name="widget_glow_top">#2E9C8CFF</color>
+    <color name="widget_glow_bottom">#26F0B8FF</color>
+</resources>

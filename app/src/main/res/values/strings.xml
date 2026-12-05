@@ -1,0 +1,10 @@
+<resources>
+    <string name="app_name">霜序</string>
+    <string name="widget_small_name">霜序 · 速览</string>
+    <string name="widget_medium_name">霜序 · 清单</string>
+    <string name="widget_large_name">霜序 · 全景</string>
+    <string name="widget_description">霜序待办小组件</string>
+
+    <!-- 小米开发者平台开通超级岛服务后, 替换为真实 AppId; 留空则只发普通通知 -->
+    <string name="mi_focus_app_id">shuangxu_todo</string>
+</resources>

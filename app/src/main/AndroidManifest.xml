@@ -1,0 +1,141 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- 检查更新需要读取仓库里的 version.json -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- 下载完成后拉起系统安装器；未授权时应用会跳转到「安装未知应用」开关 -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- 打卡提醒需要按时触发；未授权时应用自动降级为非精确闹钟 -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+
+    <application
+        android:name=".ShuangxuApp"
+        android:allowBackup="true"
+        android:enableOnBackInvokedCallback="true"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:roundIcon="@mipmap/ic_launcher"
+        android:supportsRtl="true"
+        android:theme="@style/ShuangxuTheme">
+
+        <!-- HyperOS 焦点通知/超级岛: 在小米开发者平台开通后填入真实 AppId。
+             未开通时应用会自动降级为普通通知, 不影响正常使用。 -->
+        <meta-data
+            android:name="miui.focus.appid"
+            android:value="@string/mi_focus_app_id" />
+        <meta-data
+            android:name="miui.focus.isdebug"
+            android:value="true" />
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:launchMode="singleTask"
+            android:theme="@style/ShuangxuTheme"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+
+        <!-- 日志导出：把缓存目录里的日志安全地分享给其它应用 -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
+
+        <!-- 桌面小组件: 小 / 中 / 大 三种布局 -->
+        <receiver
+            android:name=".widget.SmallWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_small_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_small_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.MediumWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_medium_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_medium_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.LargeWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_large_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_large_info" />
+        </receiver>
+
+        <!-- 系统配置变化(深浅色/字体/语言等)时刷新小组件, 保证小组件跟随深色模式 -->
+        <receiver
+            android:name=".widget.ConfigurationChangedReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.CONFIGURATION_CHANGED" />
+                <action android:name="android.intent.action.LOCALE_CHANGED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.DATE_CHANGED" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.SCREEN_ON" />
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="com.shuangxu.todo.REFRESH_WIDGETS" />
+            </intent-filter>
+        </receiver>
+
+
+        <!-- 小组件上的勾选等交互统一入口 -->
+        <receiver
+            android:name=".widget.WidgetActionReceiver"
+            android:exported="false" />
+
+        <!-- 超级岛 / 通知上的交互按钮 -->
+        <receiver
+            android:name=".island.IslandActionReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.shuangxu.todo.ISLAND_TOGGLE" />
+                <action android:name="com.shuangxu.todo.ISLAND_ADD" />
+                <action android:name="com.shuangxu.todo.ISLAND_OPEN" />
+            </intent-filter>
+        </receiver>
+
+        <!-- 打卡提醒：到点发通知、通知上的「打卡」按钮 -->
+        <receiver
+            android:name=".reminder.HabitReminderReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.shuangxu.todo.HABIT_REMIND" />
+                <action android:name="com.shuangxu.todo.HABIT_CHECK_IN" />
+            </intent-filter>
+        </receiver>
+
+    </application>
+
+</manifest>
