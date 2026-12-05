@@ -80,8 +80,17 @@ class UpdateViewModel(app: Application) : AndroidViewModel(app) {
     val repo: String = BuildConfig.UPDATE_REPO
 
     init {
-        // 每次启动自动检查：只查清单（几十 KB），不下载，失败也完全静默
-        if (prefs.autoCheck) check(manual = false)
+        // 启动自动检查，但**有节流**：距上次检查不足 12 小时就跳过。
+        // 以前每次冷启动都会让 9 条线路同时竞速，连不上时要空等几十秒，
+        // 既是启动卡顿的一半来源，也是肉眼可见的耗电与流量。
+        if (prefs.autoCheck) {
+            val elapsed = System.currentTimeMillis() - prefs.lastCheckAt
+            if (elapsed >= AUTO_CHECK_INTERVAL_MS) {
+                check(manual = false)
+            } else {
+                AppLog.i("Update", "跳过自动检查：${elapsed / 60_000} 分钟前刚查过（节流 12 小时）")
+            }
+        }
     }
 
     fun check(manual: Boolean) {
@@ -211,5 +220,10 @@ class UpdateViewModel(app: Application) : AndroidViewModel(app) {
         val code = _state.value.info?.versionCode ?: return
         prefs.dismissedCode = code
         _state.value = _state.value.copy(dismissedCode = code)
+    }
+
+    private companion object {
+        /** 自动检查的最小间隔：启动频繁也不会反复联网 */
+        const val AUTO_CHECK_INTERVAL_MS = 12L * 60 * 60 * 1000
     }
 }

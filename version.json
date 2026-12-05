@@ -1,10 +1,10 @@
 {
-  "versionCode": 23,
-  "versionName": "v1.1.23",
-  "notes": "开源首版：仓库迁至 github.com/FQ-1096728/Shuangxu-，应用内更新地址同步切换；9 条更新线路按实测裁剪，只保留有响应的节点；清单缺失（404）与网络不通分开提示，可直接看到该打开的清单地址。",
-  "apk": "https://github.com/FQ-1096728/Shuangxu-/releases/download/v1.1.23/shuangxu-v1.1.23.apk",
-  "size": 11162585,
-  "sha256": "e6566db94decd13d7d9ee78406a329ecb66de488735cbcda86cebfa6d3779dbd",
+  "versionCode": 24,
+  "versionName": "v1.1.24",
+  "notes": "省电优化：小组件不再每 30 分钟唤醒一次系统，改为数据变化/跨天/亮屏时刷新；去掉启动时重复联网检查（改为 12 小时节流）；连续勾选不再重复推送小组件与通知；高频调试日志默认不落盘（设置页可临时开启详细日志）。",
+  "apk": "https://github.com/FQ-1096728/Shuangxu-/releases/download/v1.1.24/shuangxu-v1.1.24.apk",
+  "size": 11162581,
+  "sha256": "008ed63aa3d735f8bec5873a1444f376fb3b2477a13938e33a40a46a3a2515f5",
   "publishedAt": "2026-12-05",
   "minVersionCode": 0
 }

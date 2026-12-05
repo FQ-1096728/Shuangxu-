@@ -28,7 +28,12 @@ data class AppPrefs(
     val themeMode: Int = 0,
     val customTags: List<String> = emptyList(),
     /** 运行日志保留天数，0 表示不按日期清理 */
-    val logRetentionDays: Int = 14
+    val logRetentionDays: Int = 14,
+    /**
+     * 调试级日志是否落盘。用可空类型是因为 Gson 走 Unsafe 分配，
+     * 老数据里没有这个键时读到的是 null，正好等于「关闭」。
+     */
+    val logVerbose: Boolean? = null
 )
 
 class PreferencesRepository private constructor(private val context: Context) {
@@ -87,6 +92,12 @@ class PreferencesRepository private constructor(private val context: Context) {
     fun setLogRetentionDays(days: Int) {
         save(_prefs.value.copy(logRetentionDays = days.coerceIn(0, 365)))
         com.shuangxu.todo.util.AppLog.setRetentionDays(days)
+    }
+
+    /** 详细日志：只在排查问题时打开，平时关着省电 */
+    fun setLogVerbose(enabled: Boolean) {
+        save(_prefs.value.copy(logVerbose = enabled))
+        com.shuangxu.todo.util.AppLog.setVerbose(enabled)
     }
 
     fun addCustomTag(tag: String) {

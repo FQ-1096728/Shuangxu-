@@ -16,12 +16,14 @@ class ConfigurationChangedReceiver : BroadcastReceiver() {
         AppLog.d("Widget", "收到 ${intent.action}，刷新小组件")
         WidgetRefresh.updateAll(context.applicationContext, intent.action ?: "系统广播")
 
-        // 关机/改系统时间/覆盖安装都会让已排的闹钟失效，这几类广播顺带重建打卡提醒
+        // 关机/改系统时间/覆盖安装都会让已排的闹钟失效，这几类广播顺带重建打卡提醒。
+        // force=true：这些场景下闹钟一定已经没了，不能因为状态没变就跳过。
         when (intent.action) {
             Intent.ACTION_BOOT_COMPLETED,
             Intent.ACTION_TIME_CHANGED,
             Intent.ACTION_TIMEZONE_CHANGED,
-            Intent.ACTION_MY_PACKAGE_REPLACED -> HabitReminderScheduler.sync(context.applicationContext)
+            Intent.ACTION_MY_PACKAGE_REPLACED ->
+                HabitReminderScheduler.sync(context.applicationContext, force = true)
         }
     }
 }

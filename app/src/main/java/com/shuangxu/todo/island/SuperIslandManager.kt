@@ -93,6 +93,12 @@ object SuperIslandManager {
                 Manifest.permission.POST_NOTIFICATIONS
             ) == PackageManager.PERMISSION_GRANTED
 
+    /**
+     * 上一次发出的通知内容摘要。内容没变就不再 notify 一次——
+     * 每次勾选都重发通知既费电，也会让岛/通知栏闪一下。
+     */
+    private var lastSignature: String? = null
+
     /** 根据待办内容同步（创建/更新）岛通知 */
     fun sync(context: Context) {
         val prefs = PreferencesRepository.get(context).prefs.value
@@ -113,6 +119,10 @@ object SuperIslandManager {
             dismiss(context)
             return
         }
+
+        val signature = pending.joinToString("|") { "${it.id}:${it.title}:${it.primaryTime}" }
+        if (signature == lastSignature) return
+        lastSignature = signature
 
         val version = focusProtocolVersion(context)
         val withIsland = version >= 3 || supportIsland()
@@ -280,6 +290,9 @@ object SuperIslandManager {
     }
 
     fun dismiss(context: Context) {
+        // 通知已经被撤掉，签名也要一起清空：否则下次内容碰巧没变时会被去重逻辑跳过，
+        // 通知就再也回不来了
+        lastSignature = null
         try {
             context.getSystemService(NotificationManager::class.java).cancel(NOTIFICATION_ID)
         } catch (e: Exception) {

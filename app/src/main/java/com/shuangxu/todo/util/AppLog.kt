@@ -62,6 +62,16 @@ object AppLog {
     @Volatile
     private var retentionDays: Int = DEFAULT_RETENTION_DAYS
 
+    /**
+     * 调试级日志是否落盘。
+     *
+     * 默认 **false**：亮屏、小组件刷新、闹钟重排这类事件一天能产生几百条 D 级日志，
+     * 每条都要 open/append/close 一次文件，是纯白白耗电。关掉后它们只走 logcat
+     * （用 adb 依然看得到），需要用户导出日志排查时再在设置里打开。
+     */
+    @Volatile
+    private var verbose: Boolean = false
+
     private var linesSinceCheck = 0
 
     private fun dayFormat() = SimpleDateFormat("yyyy-MM-dd", Locale.US)
@@ -70,9 +80,10 @@ object AppLog {
 
     // ---------------------------------------------------------------- 生命周期
 
-    fun init(context: Context, retention: Int = DEFAULT_RETENTION_DAYS) {
+    fun init(context: Context, retention: Int = DEFAULT_RETENTION_DAYS, verbose: Boolean = false) {
         appContext = context.applicationContext
         retentionDays = normalizeRetention(retention)
+        this.verbose = verbose
         io.execute { runCatching { ensureDir(context).mkdirs() } }
         i(
             "App",
@@ -88,6 +99,15 @@ object AppLog {
         cleanup("修改保留期限")
     }
 
+    /** 切换调试日志是否落盘；不改写历史文件，只影响之后的写入 */
+    fun setVerbose(enabled: Boolean) {
+        if (verbose == enabled) return
+        verbose = enabled
+        i("Log", "详细日志${if (enabled) "已开启（排查完记得关掉，会明显增加耗电）" else "已关闭"}")
+    }
+
+    fun isVerbose(): Boolean = verbose
+
     private fun normalizeRetention(days: Int): Int =
         if (days <= 0) 0 else days.coerceIn(1, 365)
 
@@ -102,6 +122,13 @@ object AppLog {
     fun e(tag: String, message: String, tr: Throwable? = null) = write(LEVEL_ERROR, "E", tag, message, tr)
 
     private fun write(priority: Int, level: String, tag: String, message: String, tr: Throwable?) {
+        // 调试级默认不落盘：亮屏/刷新/重排这类高频事件只保留在 logcat 里，省磁盘也省电
+        if (priority == LEVEL_DEBUG && !verbose) {
+            runCatching {
+                Log.println(priority, "Shuangxu/$tag", message + (tr?.let { "\n" + Log.getStackTraceString(it) } ?: ""))
+            }
+            return
+        }
         val line = buildString {
             append(timeFormat().format(Date()))
             append(' ').append(level).append('/').append(tag).append(": ").append(message)

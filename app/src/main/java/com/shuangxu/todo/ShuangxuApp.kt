@@ -24,7 +24,7 @@ class ShuangxuApp : Application() {
 
         val prefs = PreferencesRepository.get(this).prefs.value
         // 日志先起来，后面所有初始化动作都能被记录下来
-        AppLog.init(this, prefs.logRetentionDays)
+        AppLog.init(this, prefs.logRetentionDays, prefs.logVerbose == true)
         AppLog.installCrashHandler()
         AppLog.i("App", "Application.onCreate，pid=${Process.myPid()}")
 
@@ -42,24 +42,25 @@ class ShuangxuApp : Application() {
     }
 
     /**
-     * 深浅色、语言、时间、跨天、开机等变化时刷新小组件。
-     * Android 13 起运行时注册非系统广播必须显式声明导出标记，这里监听的都是系统广播，
+     * 亮屏时轻刷一次小组件。
+     *
+     * 这里**只监听 SCREEN_ON**：深浅色、语言、改时间、跨天、开机、覆盖安装这些
+     * 在 AndroidManifest 里已经由 [com.shuangxu.todo.widget.ConfigurationChangedReceiver]
+     * 静态注册过，进程活着时两者会同时收到，等于同一件事刷新两遍小组件、写两遍日志、
+     * 重排两遍闹钟。SCREEN_ON 是唯一的例外——它必须在进程存活时收，且只做一次无声刷新。
+     *
+     * Android 13 起运行时注册非系统广播必须显式声明导出标记，SCREEN_ON 是系统广播，
      * 用 RECEIVER_NOT_EXPORTED 即可（避免被其它应用伪造广播触发刷新）。
      */
     private fun registerConfigReceiver() {
         if (configReceiver != null) return
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context, intent: Intent) {
-                AppLog.d("Widget", "配置变化 ${intent.action} → 刷新小组件")
-                WidgetRefresh.updateAll(context.applicationContext, intent.action ?: "配置变化")
+                WidgetRefresh.updateAll(context.applicationContext, "亮屏", minIntervalMs = 2_000L)
             }
         }
         val filter = IntentFilter().apply {
-            addAction(Intent.ACTION_CONFIGURATION_CHANGED)
             addAction(Intent.ACTION_SCREEN_ON)
-            addAction(Intent.ACTION_TIME_CHANGED)
-            addAction(Intent.ACTION_TIMEZONE_CHANGED)
-            addAction(Intent.ACTION_DATE_CHANGED)
         }
         runCatching {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {

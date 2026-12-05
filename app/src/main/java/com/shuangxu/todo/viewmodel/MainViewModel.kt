@@ -69,6 +69,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setLogRetentionDays(days: Int) = prefRepo.setLogRetentionDays(days)
 
+    fun setLogVerbose(enabled: Boolean) = prefRepo.setLogVerbose(enabled)
+
     fun find(id: String) = todoRepo.find(id)
 
     // ------------------------------------------------------------------ 笔记

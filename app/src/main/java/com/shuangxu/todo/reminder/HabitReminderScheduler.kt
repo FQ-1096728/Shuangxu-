@@ -28,10 +28,28 @@ object HabitReminderScheduler {
     private const val PREF = "shuangxu_habit_alarms"
     private const val KEY_IDS = "ids"
 
-    /** 全量重排：任务增删改、打卡状态变化、开机、改时间后都走这里 */
-    fun sync(context: Context) {
+    /**
+     * 上一次重排时所依据的「打卡任务状态」。完全没变就直接跳过——
+     * 改一条普通待办的标题、勾掉一件无关的事，都没必要把全部闹钟撤了再排一遍。
+     * 进程重启后为 null，会照常重排一次（闹钟可能在进程不在时丢了）。
+     */
+    private var lastSignature: String? = null
+
+    /**
+     * 全量重排：任务增删改、打卡状态变化、开机、改时间后都走这里。
+     *
+     * @param force 开机、覆盖安装、改系统时间这类「闹钟一定已经失效」的场景传 true，
+     *              不能因为状态签名相同就跳过。
+     */
+    fun sync(context: Context, force: Boolean = false) {
         val app = context.applicationContext
         val habits = TodoRepository.get(app).todos.value.filter { it.isHabit }
+
+        val signature = habits.joinToString("|") {
+            "${it.id}:${it.habitRemindMinute}:${it.isCheckedInToday}:${it.isHabitEnded}"
+        }
+        if (!force && signature == lastSignature) return
+        lastSignature = signature
 
         // 先撤掉已经不存在的任务遗留的闹钟
         val previous = scheduledIds(app)

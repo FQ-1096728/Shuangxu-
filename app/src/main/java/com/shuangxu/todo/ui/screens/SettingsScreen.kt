@@ -46,6 +46,7 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Swipe
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Vibration
+import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -356,7 +357,7 @@ fun SettingsScreen(
                 title = "立即重排打卡提醒",
                 subtitle = "设置被系统清掉后用这个手动恢复"
             ) {
-                HabitReminderScheduler.sync(context)
+                HabitReminderScheduler.sync(context, force = true)
                 val count = vm.todos.value.count { it.isHabit }
                 remindStatus = "已重排：${vm.todos.value.count { it.hasHabitReminder }} 个打卡任务带提醒（共 $count 个）"
             }
@@ -409,6 +410,19 @@ fun SettingsScreen(
                 vm.setLogRetentionDays(options[(current + 1) % options.size])
                 logStatus = "保留策略：" + AppLog.describeRetention()
                 refreshLogUsage()
+            }
+            MiSettingRow(
+                icon = Icons.Rounded.Timer,
+                iconColor = Color(0xFF8E8E93),
+                title = "详细日志（排查用）",
+                subtitle = if (prefs.logVerbose == true) {
+                    "已开启 · 亮屏、刷新等细节都会记录，耗电略增"
+                } else {
+                    "已关闭 · 平时不记流水账，遇到问题再打开"
+                }
+            ) {
+                vm.setLogVerbose(prefs.logVerbose != true)
+                logStatus = if (prefs.logVerbose == true) "详细日志已关闭" else "详细日志已开启，复现问题后再导出"
             }
             MiSettingRow(
                 icon = Icons.Rounded.DeleteSweep,

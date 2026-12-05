@@ -1,6 +1,9 @@
 package com.shuangxu.todo.data
 
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import com.shuangxu.todo.island.SuperIslandManager
@@ -22,6 +25,14 @@ class TodoRepository private constructor(private val context: Context) {
     private val _todos = MutableStateFlow(load())
     val todos: StateFlow<List<Todo>> = _todos.asStateFlow()
 
+    private val main = Handler(Looper.getMainLooper())
+    private var lastSyncAt = 0L
+
+    private val syncSoon = Runnable {
+        lastSyncAt = SystemClock.elapsedRealtime()
+        syncNow()
+    }
+
     private fun load(): List<Todo> = try {
         val json = prefs.getString(KEY_DATA, null)
         if (json.isNullOrBlank()) emptyList()
@@ -36,12 +47,31 @@ class TodoRepository private constructor(private val context: Context) {
         afterChange()
     }
 
-    /** 数据变化后同步小组件、超级岛与打卡提醒 */
+    /**
+     * 数据变化后同步小组件、超级岛与打卡提醒。
+     *
+     * 这三件事每一件都不便宜：小组件要构建并推送 RemoteViews，超级岛要重发通知，
+     * 打卡提醒要遍历全部任务、读写一份 SharedPreferences、逐条设置闹钟。
+     * 用户连着勾掉五条待办时，以前就是把这套流程完整跑五遍。
+     *
+     * 策略：**第一次立即执行**（单次操作行为不变），350ms 内的后续变化合并成最后一次。
+     * 界面状态 [_todos] 是同步更新的，不受影响。
+     */
     private fun afterChange() {
-        WidgetRefresh.request(context)
-        SuperIslandManager.sync(context)
-        // 打卡提醒依赖「今天打没打卡 / 任务还在不在」，任何一次数据变化都重排一次最省心
-        HabitReminderScheduler.sync(context)
+        val now = SystemClock.elapsedRealtime()
+        main.removeCallbacks(syncSoon)
+        if (now - lastSyncAt >= SYNC_MIN_INTERVAL_MS) {
+            lastSyncAt = now
+            syncNow()
+        } else {
+            main.postDelayed(syncSoon, SYNC_MIN_INTERVAL_MS)
+        }
+    }
+
+    private fun syncNow() {
+        runCatching { WidgetRefresh.request(context) }
+        runCatching { SuperIslandManager.sync(context) }
+        runCatching { HabitReminderScheduler.sync(context) }
     }
 
     fun add(
@@ -139,6 +169,9 @@ class TodoRepository private constructor(private val context: Context) {
 
     companion object {
         private const val KEY_DATA = "data"
+
+        /** 连续操作时后台同步的最小间隔：既保证单次操作立刻生效，又不会一次勾选推五遍 */
+        private const val SYNC_MIN_INTERVAL_MS = 350L
 
         @Volatile
         private var instance: TodoRepository? = null
