@@ -1,4 +1,6 @@
 # 霜序 · Shuangxu
+请注意，本软件由Ai编写，作者并非相关从业人员或技术人员！
+技术方面我不懂，但是我想做一款自己用着舒服的软件。
 
 [![Release](https://img.shields.io/github/v/release/FQ-1096728/Shuangxu-?label=release)](https://github.com/FQ-1096728/Shuangxu-/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
