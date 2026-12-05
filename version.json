@@ -1,10 +1,10 @@
 {
-  "versionCode": 22,
-  "versionName": "v1.1.22",
-  "notes": "修复检查更新：404 单独识别为「清单不存在」，不再误报为网络故障；剔除 4 条已失联的加速线路，换上实测连通的新节点；自动检查写入运行日志。",
-  "apk": "https://github.com/FQ-1096728/Shuangxu-/releases/download/v1.1.22/shuangxu-v1.1.22.apk",
+  "versionCode": 23,
+  "versionName": "v1.1.23",
+  "notes": "开源首版：仓库迁至 github.com/FQ-1096728/Shuangxu-，应用内更新地址同步切换；9 条更新线路按实测裁剪，只保留有响应的节点；清单缺失（404）与网络不通分开提示，可直接看到该打开的清单地址。",
+  "apk": "https://github.com/FQ-1096728/Shuangxu-/releases/download/v1.1.23/shuangxu-v1.1.23.apk",
   "size": 11162585,
-  "sha256": "2b6adb5e2803676d1a85b546d0dc611017a78c700cfe56a0d5f606ecca0ecb88",
+  "sha256": "e6566db94decd13d7d9ee78406a329ecb66de488735cbcda86cebfa6d3779dbd",
   "publishedAt": "2026-12-05",
   "minVersionCode": 0
 }
