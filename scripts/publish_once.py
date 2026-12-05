@@ -16,6 +16,7 @@ Token 权限（fine-grained PAT）：
 """
 
 import argparse
+import hashlib
 import json
 import os
 import subprocess
@@ -140,17 +141,50 @@ def verify(repo: str, tag: str, apk_name: str) -> None:
         print(f"  {label}: {code}  {url}")
 
 
+def local_check(apk: str, manifest: dict, repo: str) -> None:
+    """发布前能离线确认的事：文件在不在、是不是同一份、清单有没有指错。"""
+    size = os.path.getsize(apk)
+    digest = hashlib.sha256(open(apk, "rb").read()).hexdigest()
+    ok = True
+
+    def line(label: str, good: bool, detail: str) -> None:
+        nonlocal ok
+        ok = ok and good
+        print(f"  [{'OK ' if good else 'x  '}] {label}: {detail}")
+
+    print("本地自检：")
+    line("安装包", True, f"{os.path.basename(apk)} · {size} 字节")
+    line("大小一致", size == manifest.get("size"), f'清单 {manifest.get("size")}')
+    line("sha256 一致", digest == manifest.get("sha256"), digest)
+    expected = f"https://github.com/{repo}/releases/download/{manifest['versionName']}/{os.path.basename(apk)}"
+    line("清单 apk 地址", manifest.get("apk") == expected,
+         f'清单 {manifest.get("apk")} · 应为 {expected}')
+    line("versionCode", isinstance(manifest.get("versionCode"), int) and manifest["versionCode"] > 0,
+         str(manifest.get("versionCode")))
+
+    print("\n远端状态：")
+    try:
+        req = urllib.request.Request(f"{API}/repos/{repo}",
+                                     headers={"User-Agent": "shuangxu-publisher"})
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            print(f"  [{resp.status}] 仓库已存在")
+    except urllib.error.HTTPError as err:
+        print(f"  [{err.code}] 仓库不可访问" + ("（还不存在，脚本会创建）" if err.code == 404 else ""))
+    except Exception as err:  # noqa: BLE001
+        print(f"  [--] 无法访问 api.github.com：{err}")
+        ok = False
+
+    if not ok:
+        print("\n自检未通过，先修好再发布。")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="一次性发布霜序到 GitHub")
     parser.add_argument("--repo", default="YOXH/shuangxu")
     parser.add_argument("--tag", default=None, help="默认读 version.json 的 versionName")
     parser.add_argument("--apk", default=None, help="默认 shuangxu-<tag>.apk")
+    parser.add_argument("--dry-run", action="store_true", help="只做本地自检与远端探测，不写入")
     args = parser.parse_args()
-
-    token = os.environ.get("GITHUB_TOKEN", "").strip()
-    if not token:
-        print("缺少环境变量 GITHUB_TOKEN。用法：GITHUB_TOKEN=ghp_xxx python3 scripts/publish_once.py")
-        return 2
 
     with open("version.json", encoding="utf-8") as handle:
         manifest = json.load(handle)
@@ -161,6 +195,18 @@ def main() -> int:
         print(f"找不到 {apk}，请先构建（gradle assembleRelease）并复制到仓库根目录。")
         return 2
 
+    if args.dry_run:
+        print(f"试运行：{args.repo} · {tag} · {apk}\n")
+        local_check(apk, manifest, args.repo)
+        print("\n试运行结束，未改动任何东西。去掉 --dry-run 并设置 GITHUB_TOKEN 即正式发布。")
+        return 0
+
+    token = os.environ.get("GITHUB_TOKEN", "").strip()
+    if not token:
+        print("缺少环境变量 GITHUB_TOKEN。用法：GITHUB_TOKEN=ghp_xxx python3 scripts/publish_once.py")
+        return 2
+
+    local_check(apk, manifest, args.repo)
     ensure_repo(token, args.repo)
     push_main(token, args.repo)
     release_id = ensure_release(token, args.repo, tag, version, manifest.get("notes", ""))
