@@ -3,11 +3,17 @@ package com.shuangxu.todo.ui.screens
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -30,10 +36,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.BugReport
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.SystemUpdate
@@ -45,6 +53,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -64,6 +76,8 @@ import com.shuangxu.todo.ui.components.MiCard
 import com.shuangxu.todo.ui.theme.LocalReduceMotion
 import com.shuangxu.todo.ui.theme.LocalShuangxuColors
 import com.shuangxu.todo.ui.util.rememberSystemNav
+import com.shuangxu.todo.update.SourceGroup
+import com.shuangxu.todo.update.UpdateSource
 import com.shuangxu.todo.viewmodel.UpdateUiState
 import com.shuangxu.todo.viewmodel.UpdateViewModel
 import java.text.SimpleDateFormat
@@ -88,6 +102,7 @@ fun AboutScreen(
     val context = LocalContext.current
     val state by vm.state.collectAsStateWithLifecycle()
     val lifecycleOwner = LocalLifecycleOwner.current
+    var sourceExpanded by rememberSaveable { mutableStateOf(false) }
 
     BackHandler { onBack() }
 
@@ -156,9 +171,25 @@ fun AboutScreen(
                     icon = Icons.Rounded.SwapHoriz,
                     iconColor = Color(0xFF0A84FF),
                     title = "下载源",
-                    subtitle = if (state.sourceIndex < 0) "自动选择 · 依次尝试各线路"
-                    else "${state.sourceName} · 优先使用，失败自动换源"
-                ) { vm.cycleSource() }
+                    subtitle = "${state.sourceName} · ${state.sourceNote}",
+                    expandable = true,
+                    expanded = sourceExpanded
+                ) { sourceExpanded = !sourceExpanded }
+
+                AnimatedVisibility(
+                    visible = sourceExpanded,
+                    enter = expandVertically(animationSpec = tween(220)) + fadeIn(animationSpec = tween(160)),
+                    exit = shrinkVertically(animationSpec = tween(180)) + fadeOut(animationSpec = tween(120))
+                ) {
+                    SourcePicker(
+                        selected = state.selectedSource,
+                        onSelect = { source ->
+                            sourceExpanded = false
+                            vm.selectSource(source)
+                        }
+                    )
+                }
+
                 AboutRow(
                     icon = Icons.Rounded.SystemUpdate,
                     iconColor = Color(0xFF7B61FF),
@@ -166,6 +197,17 @@ fun AboutScreen(
                     subtitle = checkSubtitle(state)
                 ) { vm.check(manual = true) }
             }
+        }
+
+        // 全部线路都失败时，把每条线路的具体原因列出来，否则「检查失败」没法排查
+        if (!state.errorDetail.isNullOrBlank()) {
+            Text(
+                text = state.errorDetail.orEmpty(),
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.danger,
+                lineHeight = 17.sp,
+                modifier = Modifier.padding(start = 22.dp, end = 22.dp, top = 6.dp)
+            )
         }
 
         UpdatePanel(
@@ -487,9 +529,21 @@ private fun AboutRow(
     iconColor: Color,
     title: String,
     subtitle: String? = null,
+    expandable: Boolean = false,
+    expanded: Boolean = false,
     onClick: () -> Unit
 ) {
     val colors = LocalShuangxuColors.current
+    val reduceMotion = LocalReduceMotion.current
+    // 可展开行的箭头随展开状态转 180°，比换成另一个图标更连贯
+    val arrow by animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        animationSpec = if (reduceMotion) tween(0) else spring(
+            dampingRatio = Spring.DampingRatioNoBouncy,
+            stiffness = Spring.StiffnessMediumLow
+        ),
+        label = "about-arrow"
+    )
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -523,12 +577,137 @@ private fun AboutRow(
                 )
             }
         }
-        Icon(
-            Icons.AutoMirrored.Rounded.OpenInNew,
-            contentDescription = null,
-            tint = colors.miTextSecondary,
-            modifier = Modifier.size(18.dp)
-        )
+        if (expandable) {
+            Icon(
+                Icons.Rounded.ExpandMore,
+                contentDescription = if (expanded) "收起" else "展开",
+                tint = colors.miTextSecondary,
+                modifier = Modifier
+                    .size(20.dp)
+                    .graphicsLayer { rotationZ = arrow }
+            )
+        } else {
+            Icon(
+                Icons.AutoMirrored.Rounded.OpenInNew,
+                contentDescription = null,
+                tint = colors.miTextSecondary,
+                modifier = Modifier.size(18.dp)
+            )
+        }
+    }
+}
+
+/**
+ * 下载源的展开面板。
+ *
+ * 十几个源用「点一下换一个」的方式轮转太难用：看不到有哪些、也不知道当前是第几个。
+ * 摊开成列表，按国内加速 / CDN / 直连分组，选中的打勾，一眼能看清还有哪些备选。
+ */
+@Composable
+private fun SourcePicker(
+    selected: UpdateSource?,
+    onSelect: (UpdateSource?) -> Unit
+) {
+    val colors = LocalShuangxuColors.current
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 2.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(colors.miCardAlt)
+            .padding(vertical = 4.dp)
+    ) {
+        SourceOption(
+            label = "自动选择",
+            note = "并行尝试全部线路，取最快的一条",
+            selected = selected == null,
+            accentLabel = true
+        ) { onSelect(null) }
+
+        SourceGroup.entries.forEach { group ->
+            val items = UpdateSource.entries.filter { it.group == group }
+            if (items.isEmpty()) return@forEach
+            Text(
+                text = group.label,
+                style = MaterialTheme.typography.labelSmall,
+                color = colors.miTextSecondary,
+                modifier = Modifier.padding(start = 50.dp, top = 10.dp, bottom = 2.dp)
+            )
+            items.forEach { source ->
+                SourceOption(
+                    label = source.label,
+                    note = source.note,
+                    selected = selected == source
+                ) { onSelect(source) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SourceOption(
+    label: String,
+    note: String,
+    selected: Boolean,
+    accentLabel: Boolean = false,
+    onClick: () -> Unit
+) {
+    val colors = LocalShuangxuColors.current
+    val reduceMotion = LocalReduceMotion.current
+    val markScale by animateFloatAsState(
+        targetValue = if (selected) 1f else 0.86f,
+        animationSpec = if (reduceMotion) tween(0) else spring(
+            dampingRatio = 0.62f,
+            stiffness = 460f
+        ),
+        label = "source-mark"
+    )
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onClick() }
+            .padding(start = 16.dp, end = 16.dp, top = 9.dp, bottom = 9.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .size(20.dp)
+                .graphicsLayer {
+                    scaleX = markScale
+                    scaleY = markScale
+                }
+                .clip(CircleShape)
+                .then(
+                    if (selected) Modifier.background(colors.accent)
+                    else Modifier.border(1.5.dp, colors.textTertiary, CircleShape)
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            if (selected) {
+                Icon(
+                    Icons.Rounded.Check,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(14.dp)
+                )
+            }
+        }
+        Spacer(Modifier.width(14.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodyLarge,
+                color = if (selected) colors.accent else colors.miTextPrimary,
+                fontWeight = if (selected || accentLabel) FontWeight.SemiBold else FontWeight.Normal
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = note,
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.miTextSecondary
+            )
+        }
     }
 }
 

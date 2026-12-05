@@ -9,8 +9,11 @@ import com.google.gson.JsonParser
 import com.shuangxu.todo.BuildConfig
 import com.shuangxu.todo.util.AppLog
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.channels.Channel
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
@@ -36,35 +39,85 @@ data class UpdateInfo(
 data class CheckResult(
     val info: UpdateInfo? = null,
     val source: UpdateSource? = null,
-    val error: String? = null
+    val error: String? = null,
+    /** 每条失败线路的具体原因，换源排查时用 */
+    val failures: List<String> = emptyList()
 )
 
 /**
  * 版本清单的拉取、APK 下载与安装拉起。
  *
  * 全部用 HttpURLConnection：只发两个 GET，没有必要为此引入 OkHttp。
- * 换源策略是「按顺序试，第一个成功的就用它」——某个加速线路挂了不会让整个检查失败。
+ *
+ * 换源策略分两种：
+ * - 用户指定了源：先单独试它（一条线路，通常 1~2 秒出结果），成功了就不惊动别的线路；
+ * - 自动模式 / 指定源失败后：**并行竞速**，谁先返回用谁。
+ *
+ * 并行而不是串行，是因为国内能用的线路有近十条，而每条在不通时都要等到超时——
+ * 串行试一遍要一分钟，用户只会以为「检查更新卡死了」。
  */
 object UpdateChecker {
 
     private const val UA = "Shuangxu-Android-Updater"
-    private const val CONNECT_TIMEOUT = 8_000
-    private const val READ_TIMEOUT = 15_000
+    private const val CONNECT_TIMEOUT = 6_000
+    private const val READ_TIMEOUT = 12_000
 
-    /** 依次尝试给定源，返回第一个成功的结果 */
-    suspend fun check(sources: List<UpdateSource>): CheckResult = withContext(Dispatchers.IO) {
-        var lastError: String? = null
-        for (source in sources) {
-            try {
-                val info = fetchManifest(source)
-                AppLog.i("Update", "清单拉取成功：${source.label} · ${info.versionName}")
-                return@withContext CheckResult(info = info, source = source)
-            } catch (t: Throwable) {
-                lastError = t.message ?: t.javaClass.simpleName
-                AppLog.w("Update", "清单拉取失败：${source.label} · $lastError")
+    /**
+     * @param preferFirst 是否先单独试第一条（用户手动指定的源）。自动模式下应传 false，直接竞速。
+     */
+    suspend fun check(
+        sources: List<UpdateSource>,
+        preferFirst: Boolean = false
+    ): CheckResult = withContext(Dispatchers.IO) {
+        if (sources.isEmpty()) return@withContext CheckResult(error = "没有可用的更新源")
+
+        if (preferFirst && sources.size > 1) {
+            val head = sources.first()
+            val outcome = runCatching { fetchManifest(head) }
+            outcome.getOrNull()?.let { info ->
+                AppLog.i("Update", "清单拉取成功：${head.label} · ${info.versionName}")
+                return@withContext CheckResult(info = info, source = head)
+            }
+            val reason = outcome.exceptionOrNull()?.message ?: "未知错误"
+            AppLog.w("Update", "清单拉取失败：${head.label} · $reason")
+            val rest = race(sources.drop(1))
+            return@withContext if (rest.info != null) rest
+            else rest.copy(failures = listOf("${head.label}：$reason") + rest.failures)
+        }
+        return@withContext race(sources)
+    }
+
+    /** 同时向所有线路要清单，第一份成功的就留下，其余立刻取消 */
+    private suspend fun race(sources: List<UpdateSource>): CheckResult = coroutineScope {
+        if (sources.isEmpty()) return@coroutineScope CheckResult(error = "没有可用的更新源")
+
+        val channel = Channel<Pair<UpdateSource, Result<UpdateInfo>>>(Channel.UNLIMITED)
+        val jobs = sources.map { source ->
+            launch {
+                val outcome = runCatching { fetchManifest(source) }
+                channel.send(source to outcome)
             }
         }
-        CheckResult(error = lastError ?: "未知错误")
+
+        val failures = mutableListOf<String>()
+        var found: CheckResult? = null
+        for (i in sources.indices) {
+            val (source, outcome) = channel.receive()
+            val info = outcome.getOrNull()
+            if (info != null) {
+                AppLog.i("Update", "清单拉取成功：${source.label} · ${info.versionName}")
+                if (found == null) found = CheckResult(info = info, source = source)
+            } else {
+                val reason = outcome.exceptionOrNull()?.message ?: "未知错误"
+                AppLog.w("Update", "清单拉取失败：${source.label} · $reason")
+                failures += "${source.label}：$reason"
+            }
+            // 已经拿到清单，剩下的线路不用等（它们可能正卡在超时里）
+            if (found != null) break
+        }
+
+        jobs.forEach { it.cancel() }
+        found ?: CheckResult(error = "全部 ${sources.size} 条线路都失败", failures = failures)
     }
 
     private fun fetchManifest(source: UpdateSource): UpdateInfo {
@@ -117,8 +170,11 @@ object UpdateChecker {
         // 清掉上一版遗留的安装包，避免缓存无限增长
         dir.listFiles()?.forEach { if (it.name != fileNameOf(info)) it.delete() }
 
+        // CDN 只镜像仓库文件，不托管 Release 资产，下载时直接跳过
+        val usable = sources.filter { it.canDownload }.ifEmpty { sources }
+
         var lastError: Throwable? = null
-        for (source in sources) {
+        for (source in usable) {
             val target = File(dir, fileNameOf(info))
             try {
                 if (target.exists() && target.length() == info.sizeBytes && info.sizeBytes > 0L) {

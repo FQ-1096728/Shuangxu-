@@ -19,10 +19,22 @@ class UpdatePrefs(context: Context) {
         get() = sp.getBoolean(KEY_AUTO, true)
         set(value) = sp.edit().putBoolean(KEY_AUTO, value).apply()
 
-    /** -1 = 自动（依次尝试），其余为 [UpdateSource] 的序号 */
-    var sourceIndex: Int
-        get() = sp.getInt(KEY_SOURCE, -1)
-        set(value) = sp.edit().putInt(KEY_SOURCE, value).apply()
+    /**
+     * 选中的源，存**名字**（[UpdateSource.name]）而不是序号。
+     *
+     * 早先存的是下标，后来给源加了几条线路，下标立刻就对不上了——
+     * 用户存着 2 号，列表一变就变成另一条线路。存名字是唯一不会随列表变化而错位的方式。
+     */
+    var sourceKey: String
+        get() {
+            sp.getString(KEY_SOURCE_KEY, null)?.let { return it }
+            // 老版本是 Int 下标，读一次并就地迁移（同一个键用不同类型读会抛 ClassCastException，所以换了新键名）
+            val legacyIndex = sp.getInt(KEY_SOURCE_LEGACY, -1)
+            val migrated = UpdateSource.LEGACY_BY_INDEX.getOrNull(legacyIndex) ?: UpdateSource.AUTO_KEY
+            sp.edit().putString(KEY_SOURCE_KEY, migrated).remove(KEY_SOURCE_LEGACY).apply()
+            return migrated
+        }
+        set(value) = sp.edit().putString(KEY_SOURCE_KEY, value).apply()
 
     var lastCheckAt: Long
         get() = sp.getLong(KEY_LAST_CHECK, 0L)
@@ -33,15 +45,19 @@ class UpdatePrefs(context: Context) {
         get() = sp.getInt(KEY_DISMISSED, 0)
         set(value) = sp.edit().putInt(KEY_DISMISSED, value).apply()
 
-    /** 当前要用的源列表：自动模式按 [UpdateSource.AUTO_ORDER]，否则只试选中的那个 */
+    /** 用户手动指定的源；null 表示「自动」 */
+    fun pickedSource(): UpdateSource? = UpdateSource.fromKey(sourceKey)
+
+    /** 指定了源就把它排到最前，其余线路作为兜底；自动模式按 [UpdateSource.AUTO_ORDER] */
     fun sourcesInOrder(): List<UpdateSource> {
-        val picked = UpdateSource.fromIndex(sourceIndex) ?: return UpdateSource.AUTO_ORDER
+        val picked = pickedSource() ?: return UpdateSource.AUTO_ORDER
         return listOf(picked) + UpdateSource.AUTO_ORDER.filter { it != picked }
     }
 
     private companion object {
         const val KEY_AUTO = "auto_check"
-        const val KEY_SOURCE = "source_index"
+        const val KEY_SOURCE_KEY = "source_key"
+        const val KEY_SOURCE_LEGACY = "source_index"
         const val KEY_LAST_CHECK = "last_check_at"
         const val KEY_DISMISSED = "dismissed_code"
     }

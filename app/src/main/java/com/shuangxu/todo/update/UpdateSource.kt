@@ -2,58 +2,152 @@ package com.shuangxu.todo.update
 
 import com.shuangxu.todo.BuildConfig
 
+/** 选择面板里的分组，只影响展示，不影响逻辑 */
+enum class SourceGroup(val label: String) {
+    DOMESTIC("国内加速"),
+    CDN("CDN 镜像"),
+    DIRECT("直连")
+}
+
+/**
+ * 一条线路如何把 GitHub 地址变成能访问的地址。
+ *
+ * 三种形态只有「拼地址」这一步不同，检查、下载、校验的流程完全共用，
+ * 所以按形态抽象而不是给每个源写一个类。
+ */
+sealed interface Endpoint {
+    /** 直接访问 raw.githubusercontent.com */
+    data object Raw : Endpoint
+
+    /** 前置一个转发前缀，对 raw 清单与 github.com 的安装包同时有效 */
+    data class Proxy(val prefix: String) : Endpoint
+
+    /** jsDelivr 一类 CDN：只改写清单地址，安装包仍走 GitHub 规范地址 */
+    data class Cdn(val host: String) : Endpoint
+}
+
 /**
  * 更新源。
  *
  * 版本清单放在仓库根目录的 `version.json`，用 raw 分支而非 Releases API：
  * API 有 60 次/小时的无 Token 限流，还要处理分页与 404，而 raw 只是一次静态文件读取。
  *
- * 国内直连 raw.githubusercontent.com 经常被阻断，所以另外挂了两个加速前缀。
- * 加速前缀对 `https://github.com/...` 的下载地址同样生效，因此换源同时管「查」和「下」。
+ * 国内直连 raw.githubusercontent.com 经常被阻断，所以列了一批转发前缀与 CDN 节点。
+ * 这些站点都是第三方公益服务，可用性会此消彼长，因此**不能只挂一条**：
+ * 自动模式并行竞速，谁先返回用谁；手动选定的源优先试，失败再回落到其它线路。
  */
 enum class UpdateSource(
     val label: String,
     val note: String,
-    private val manifestUrl: String,
-    private val proxyPrefix: String
+    val group: SourceGroup,
+    private val endpoint: Endpoint
 ) {
-    GITHUB(
-        label = "GitHub 直连",
-        note = "最准，国内可能连不上",
-        manifestUrl = "https://raw.githubusercontent.com/${BuildConfig.UPDATE_REPO}/main/version.json",
-        proxyPrefix = ""
-    ),
-    JSDELIVR(
-        label = "jsDelivr",
-        note = "CDN 缓存，清单更新可能滞后约 12 小时",
-        manifestUrl = "https://cdn.jsdelivr.net/gh/${BuildConfig.UPDATE_REPO}@main/version.json",
-        proxyPrefix = ""
-    ),
     GH_PROXY(
-        label = "gh-proxy 加速",
-        note = "国内可用性较好，清单与下载都走同一前缀",
-        manifestUrl = "https://gh-proxy.com/https://raw.githubusercontent.com/${BuildConfig.UPDATE_REPO}/main/version.json",
-        proxyPrefix = "https://gh-proxy.com/"
+        label = "gh-proxy.com",
+        note = "国内成功率最高，优先尝试",
+        group = SourceGroup.DOMESTIC,
+        endpoint = Endpoint.Proxy("https://gh-proxy.com/")
     ),
     GHFAST(
-        label = "ghfast.top 加速",
-        note = "备用加速线路，主线路不通时用",
-        manifestUrl = "https://ghfast.top/https://raw.githubusercontent.com/${BuildConfig.UPDATE_REPO}/main/version.json",
-        proxyPrefix = "https://ghfast.top/"
+        label = "ghfast.top",
+        note = "备用加速线路，高峰期限速",
+        group = SourceGroup.DOMESTIC,
+        endpoint = Endpoint.Proxy("https://ghfast.top/")
+    ),
+    GHPROXY_NET(
+        label = "ghproxy.net",
+        note = "海外节点中转，夜间较稳",
+        group = SourceGroup.DOMESTIC,
+        endpoint = Endpoint.Proxy("https://ghproxy.net/")
+    ),
+    LLKK(
+        label = "gh.llkk.cc",
+        note = "轻量转发，握手较快",
+        group = SourceGroup.DOMESTIC,
+        endpoint = Endpoint.Proxy("https://gh.llkk.cc/")
+    ),
+    MOEYY(
+        label = "github.moeyy.xyz",
+        note = "多云节点，大文件偶有排队",
+        group = SourceGroup.DOMESTIC,
+        endpoint = Endpoint.Proxy("https://github.moeyy.xyz/")
+    ),
+    GITMIRROR(
+        label = "hub.gitmirror.com",
+        note = "老牌镜像，稳定性一般",
+        group = SourceGroup.DOMESTIC,
+        endpoint = Endpoint.Proxy("https://hub.gitmirror.com/")
+    ),
+    JSDELIVR_FASTLY(
+        label = "fastly.jsdelivr.net",
+        note = "国内可通，只用于查清单",
+        group = SourceGroup.CDN,
+        endpoint = Endpoint.Cdn("fastly.jsdelivr.net")
+    ),
+    JSDELIVR_GCORE(
+        label = "gcore.jsdelivr.net",
+        note = "Gcore 节点，缓存约 12 小时",
+        group = SourceGroup.CDN,
+        endpoint = Endpoint.Cdn("gcore.jsdelivr.net")
+    ),
+    JSDELIVR(
+        label = "cdn.jsdelivr.net",
+        note = "官方节点，国内常被污染",
+        group = SourceGroup.CDN,
+        endpoint = Endpoint.Cdn("cdn.jsdelivr.net")
+    ),
+    GITHUB(
+        label = "GitHub 直连",
+        note = "raw.githubusercontent.com，最准",
+        group = SourceGroup.DIRECT,
+        endpoint = Endpoint.Raw
     );
 
-    /** 带时间戳，绕开 CDN 对清单的旧缓存 */
-    fun manifestUrl(): String = "$manifestUrl?t=${System.currentTimeMillis() / 60000L}"
+    /** `?t=` 带分钟级时间戳，绕开 CDN 对清单的旧缓存 */
+    fun manifestUrl(withNonce: Boolean = true): String {
+        val base = when (val e = endpoint) {
+            Endpoint.Raw -> RAW_MANIFEST
+            is Endpoint.Proxy -> e.prefix + RAW_MANIFEST
+            is Endpoint.Cdn -> "https://${e.host}/gh/${BuildConfig.UPDATE_REPO}@main/version.json"
+        }
+        return if (withNonce) "$base?t=${System.currentTimeMillis() / 60_000L}" else base
+    }
 
     /** 清单里存的是 GitHub 规范地址，加速源只需加前缀 */
-    fun downloadUrl(canonical: String): String =
-        if (proxyPrefix.isEmpty() || !canonical.startsWith("https://github.com/")) canonical
-        else proxyPrefix + canonical
+    fun downloadUrl(canonical: String): String {
+        if (!canonical.startsWith("https://github.com/")) return canonical
+        return when (val e = endpoint) {
+            is Endpoint.Proxy -> e.prefix + canonical
+            // CDN 不托管 Release 资产，只能回落到规范地址
+            else -> canonical
+        }
+    }
+
+    /** CDN 只镜像仓库文件，下载安装包时直接跳过，省掉一次注定失败的尝试 */
+    val canDownload: Boolean get() = endpoint !is Endpoint.Cdn
 
     companion object {
-        /** 「自动」模式的尝试顺序：先直连，再走两个加速线路，最后是 CDN */
-        val AUTO_ORDER = listOf(GH_PROXY, GITHUB, GHFAST, JSDELIVR)
+        private val RAW_MANIFEST =
+            "https://raw.githubusercontent.com/${BuildConfig.UPDATE_REPO}/main/version.json"
 
-        fun fromIndex(index: Int): UpdateSource? = entries.getOrNull(index)
+        /** 偏好的存储值：表示「自动」 */
+        const val AUTO_KEY = "auto"
+
+        /**
+         * 自动模式的顺序：国内加速优先，其次 CDN，直连放最后。
+         * 检查时会并行竞速，这个顺序主要决定**下载**包时先试哪条。
+         */
+        val AUTO_ORDER: List<UpdateSource> = listOf(
+            GH_PROXY, GHFAST, GHPROXY_NET, LLKK, MOEYY, GITMIRROR,
+            JSDELIVR_FASTLY, JSDELIVR_GCORE, GITHUB, JSDELIVR
+        )
+
+        fun fromKey(key: String?): UpdateSource? =
+            key?.takeIf { it.isNotBlank() && it != AUTO_KEY }?.let { k ->
+                entries.firstOrNull { it.name == k }
+            }
+
+        /** 老版本按序号存的四个源，迁移时按原顺序还原 */
+        val LEGACY_BY_INDEX: List<String> = listOf("GITHUB", "JSDELIVR", "GH_PROXY", "GHFAST")
     }
 }

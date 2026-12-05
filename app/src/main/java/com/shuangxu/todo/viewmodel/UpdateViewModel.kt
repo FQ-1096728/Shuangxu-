@@ -8,6 +8,7 @@ import com.shuangxu.todo.update.UpdateChecker
 import com.shuangxu.todo.update.UpdateInfo
 import com.shuangxu.todo.update.UpdatePrefs
 import com.shuangxu.todo.update.UpdateSource
+import com.shuangxu.todo.util.AppLog
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -21,6 +22,8 @@ data class UpdateUiState(
     /** 本次结果来自哪个源 */
     val sourceLabel: String = "",
     val error: String? = null,
+    /** 每条失败线路的具体原因（换源排查用） */
+    val errorDetail: String? = null,
     /** 至少完成过一次检查，用来区分「还没查」和「已是最新」 */
     val checked: Boolean = false,
     val downloading: Boolean = false,
@@ -28,7 +31,8 @@ data class UpdateUiState(
     val downloaded: File? = null,
     val installBlocked: Boolean = false,
     val autoCheck: Boolean = true,
-    val sourceIndex: Int = -1,
+    /** 选中的源名字；[UpdateSource.AUTO_KEY] 表示自动 */
+    val sourceKey: String = UpdateSource.AUTO_KEY,
     val lastCheckAt: Long = 0L,
     val dismissedCode: Int = 0
 ) {
@@ -38,8 +42,12 @@ data class UpdateUiState(
     val showBanner: Boolean
         get() = hasUpdate && info?.versionCode != dismissedCode
 
-    val sourceName: String
-        get() = UpdateSource.fromIndex(sourceIndex)?.label ?: "自动选择"
+    val selectedSource: UpdateSource? get() = UpdateSource.fromKey(sourceKey)
+
+    val sourceName: String get() = selectedSource?.label ?: "自动选择"
+
+    val sourceNote: String
+        get() = selectedSource?.note ?: "并行尝试全部线路，取最快的一条"
 }
 
 /**
@@ -55,7 +63,7 @@ class UpdateViewModel(app: Application) : AndroidViewModel(app) {
     private val _state = MutableStateFlow(
         UpdateUiState(
             autoCheck = prefs.autoCheck,
-            sourceIndex = prefs.sourceIndex,
+            sourceKey = prefs.sourceKey,
             lastCheckAt = prefs.lastCheckAt,
             dismissedCode = prefs.dismissedCode
         )
@@ -80,11 +88,14 @@ class UpdateViewModel(app: Application) : AndroidViewModel(app) {
         _state.value = _state.value.copy(
             checking = true,
             error = null,
+            errorDetail = null,
             // 手动检查时清掉上一次的「稍后」，让横幅可以重新出现
             dismissedCode = if (manual) 0 else _state.value.dismissedCode
         )
         checkJob = viewModelScope.launch {
-            val result = UpdateChecker.check(prefs.sourcesInOrder())
+            val picked = prefs.pickedSource()
+            val sources = prefs.sourcesInOrder()
+            val result = UpdateChecker.check(sources, preferFirst = picked != null)
             val now = System.currentTimeMillis()
             prefs.lastCheckAt = now
             _state.value = _state.value.copy(
@@ -93,6 +104,10 @@ class UpdateViewModel(app: Application) : AndroidViewModel(app) {
                 info = result.info,
                 sourceLabel = result.source?.label.orEmpty(),
                 error = result.error,
+                // 只有整体失败才把逐条原因摆出来；成功时那几条失败属于「被跳过的支路」，不必吓人
+                errorDetail = result.failures
+                    .takeIf { result.error != null && it.isNotEmpty() }
+                    ?.joinToString("\n"),
                 lastCheckAt = now,
                 // 查到新版就不再拦截横幅
                 dismissedCode = if (result.info?.hasUpdate == true) 0 else _state.value.dismissedCode
@@ -100,9 +115,9 @@ class UpdateViewModel(app: Application) : AndroidViewModel(app) {
             if (manual) {
                 // 手动检查时如果源都连不上，把「走了哪些源」写进日志，便于排查
                 result.error?.let {
-                    com.shuangxu.todo.util.AppLog.w(
+                    AppLog.w(
                         "Update",
-                        "手动检查失败，已尝试 ${prefs.sourcesInOrder().joinToString { s -> s.label }}：$it"
+                        "手动检查失败，已尝试 ${sources.joinToString { s -> s.label }}：$it"
                     )
                 }
             }
@@ -167,15 +182,11 @@ class UpdateViewModel(app: Application) : AndroidViewModel(app) {
         _state.value = _state.value.copy(autoCheck = enabled)
     }
 
-    /** 换源按 自动 → 直连 → jsDelivr → gh-proxy → ghfast → 自动 轮转 */
-    fun cycleSource() {
-        val next = when (val cur = _state.value.sourceIndex) {
-            -1 -> 0
-            UpdateSource.entries.lastIndex -> -1
-            else -> cur + 1
-        }
-        prefs.sourceIndex = next
-        _state.value = _state.value.copy(sourceIndex = next, error = null)
+    /** 选定一条源（null = 自动），随即重查一次，让用户马上看到这条线路通不通 */
+    fun selectSource(source: UpdateSource?) {
+        val key = source?.name ?: UpdateSource.AUTO_KEY
+        prefs.sourceKey = key
+        _state.value = _state.value.copy(sourceKey = key, error = null, errorDetail = null)
         check(manual = true)
     }
 

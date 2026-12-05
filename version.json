@@ -1,10 +1,10 @@
 {
-  "versionCode": 20,
-  "versionName": "v1.1.20",
-  "notes": "「关于软件」独立成页：自动检查更新、手动检查、下载换源（GitHub 直连 / jsDelivr / gh-proxy / ghfast），发现新版在应用内下载并拉起系统安装器。",
-  "apk": "https://github.com/YOXH/shuangxu/releases/download/v1.1.20/shuangxu-v1.1.20.apk",
-  "size": 11146201,
-  "sha256": "ccdaa15df73582ddce9acf9c8a76b290b31c6938145181d063258efcc2cabbc3",
+  "versionCode": 21,
+  "versionName": "v1.1.21",
+  "notes": "下载源新增 6 条国内加速线路（gh-proxy / ghfast / ghproxy.net / gh.llkk.cc / moeyy / gitmirror）与 3 个 jsDelivr 节点；下载源改为可展开的选择面板，按国内加速 / CDN / 直连分组；检查更新改为并行竞速，全部线路失败时逐条列出原因。",
+  "apk": "https://github.com/YOXH/shuangxu/releases/download/v1.1.21/shuangxu-v1.1.21.apk",
+  "size": 11162585,
+  "sha256": "d6b1d6e6bc958f5ee6130585656652aa89f2e5269b658ceda7e6b1ab9f79aaab",
   "publishedAt": "2026-12-05",
   "minVersionCode": 0
 }
