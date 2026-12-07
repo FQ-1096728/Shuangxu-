@@ -12,10 +12,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -70,8 +72,6 @@ fun CalendarScreen(
     onDelete: (Todo) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    val colors = LocalShuangxuColors.current
-    val radius = LocalCornerRadius.current
     val reduceMotion = LocalReduceMotion.current
 
     var monthOffset by rememberSaveable { mutableIntStateOf(0) }
@@ -119,164 +119,252 @@ fun CalendarScreen(
     // 持续上划超过一截就收起日历。索引变化要折算成像素，否则「翻过一整张卡片」
     // 只算 1，永远达不到阈值；方向相反（往下撸）立刻清零，避免来回抖动。
     val collapseAtPx = with(LocalDensity.current) { 24.dp.toPx() }
-    LaunchedEffect(listState) {
-        var prevIndex = listState.firstVisibleItemIndex
-        var prevOffset = listState.firstVisibleItemScrollOffset
-        var lastCollapsed = collapsed
-        var pushed = 0f
-        snapshotFlow {
-            Triple(
-                listState.firstVisibleItemIndex,
-                listState.firstVisibleItemScrollOffset,
-                collapsed
-            )
-        }.collect { (index, offset, isCollapsed) ->
-            val delta = (index - prevIndex) * 4000f + (offset - prevOffset)
-            prevIndex = index
-            prevOffset = offset
-            if (isCollapsed != lastCollapsed) {
-                // 收起/展开会改变列表可视高度，位置必然跳一下，重置基准免得误判
-                lastCollapsed = isCollapsed
-                pushed = 0f
-                return@collect
-            }
-            if (delta > 0f) {
-                pushed += delta
-                if (!isCollapsed && pushed > collapseAtPx) {
-                    collapsed = true
+
+    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        // 宽屏（平板 / 折叠屏展开）改成左右双栏：左边月历，右边当天的列表。
+        // 门槛比首页的竖排导航（720dp）略低——双栏本身更宽松，700dp 就放得下。
+        val wide = maxWidth >= 700.dp
+        // 月历那一栏的宽度：常规平板给 420dp，窗口特别窄时按比例让位给列表
+        val paneWidth = minOf(420.dp, maxWidth * 0.45f)
+
+        // 双栏下日历常驻展开，收起手势没有意义，直接把监听停掉
+        LaunchedEffect(listState, wide) {
+            if (wide) return@LaunchedEffect
+            var prevIndex = listState.firstVisibleItemIndex
+            var prevOffset = listState.firstVisibleItemScrollOffset
+            var lastCollapsed = collapsed
+            var pushed = 0f
+            snapshotFlow {
+                Triple(
+                    listState.firstVisibleItemIndex,
+                    listState.firstVisibleItemScrollOffset,
+                    collapsed
+                )
+            }.collect { (index, offset, isCollapsed) ->
+                val delta = (index - prevIndex) * 4000f + (offset - prevOffset)
+                prevIndex = index
+                prevOffset = offset
+                if (isCollapsed != lastCollapsed) {
+                    // 收起/展开会改变列表可视高度，位置必然跳一下，重置基准免得误判
+                    lastCollapsed = isCollapsed
+                    pushed = 0f
+                    return@collect
+                }
+                if (delta > 0f) {
+                    pushed += delta
+                    if (!isCollapsed && pushed > collapseAtPx) {
+                        collapsed = true
+                        pushed = 0f
+                    }
+                } else if (delta < 0f) {
                     pushed = 0f
                 }
-            } else if (delta < 0f) {
-                pushed = 0f
             }
         }
-    }
 
-    Column(modifier = modifier.fillMaxSize().padding(horizontal = 20.dp)) {
-        CalendarHeader(
-            monthTitle = "${year}年 ${month + 1}月",
-            dateTitle = "${month + 1}月${selectedDay}日 · ${selectedTodos.size} 项",
-            collapsed = collapsed,
-            reduceMotion = reduceMotion,
-            onPrevMonth = { monthOffset-- },
-            onNextMonth = { monthOffset++ },
-            onToggle = { collapsed = !collapsed }
-        )
+        if (wide) {
+            Row(modifier = Modifier.fillMaxSize().padding(start = 20.dp, end = 20.dp)) {
+                Column(modifier = Modifier.width(paneWidth).fillMaxHeight()) {
+                    CalendarHeader(
+                        monthTitle = "${year}年 ${month + 1}月",
+                        dateTitle = "${month + 1}月${selectedDay}日 · ${selectedTodos.size} 项",
+                        collapsed = false,
+                        toggleEnabled = false,
+                        reduceMotion = reduceMotion,
+                        onPrevMonth = { monthOffset-- },
+                        onNextMonth = { monthOffset++ },
+                        onToggle = {}
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    CalendarMonthGrid(
+                        cells = cells,
+                        year = year,
+                        month = month,
+                        todayStart = todayStart,
+                        selectedDay = selectedDay,
+                        todos = todos,
+                        onSelectDay = { selectedDay = it }
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    DayHeading(month = month, day = selectedDay, count = selectedTodos.size)
+                }
 
-        // 月历网格：收起时整块高度归零，列表顶上来
-        AnimatedVisibility(
-            visible = !collapsed,
-            enter = expandVertically(
-                animationSpec = tween(if (reduceMotion) 0 else 240),
-                expandFrom = Alignment.Top
-            ) + fadeIn(animationSpec = tween(if (reduceMotion) 0 else 160)),
-            exit = shrinkVertically(
-                animationSpec = tween(if (reduceMotion) 0 else 200),
-                shrinkTowards = Alignment.Top
-            ) + fadeOut(animationSpec = tween(if (reduceMotion) 0 else 120))
-        ) {
-            Column {
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.width(18.dp))
 
-                Row(modifier = Modifier.fillMaxWidth()) {
-                    listOf("一", "二", "三", "四", "五", "六", "日").forEach {
-                        Text(
-                            text = it,
-                            color = colors.textTertiary,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Medium,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.weight(1f)
+                TodoListScreen(
+                    todos = selectedTodos,
+                    emptyText = "这一天没有安排",
+                    onToggle = onToggle,
+                    onLongClick = onLongClick,
+                    onEdit = onEdit,
+                    onDuplicate = onDuplicate,
+                    onDelete = onDelete,
+                    modifier = Modifier.weight(1f).fillMaxHeight(),
+                    listState = listState,
+                    contentPadding = PaddingValues(vertical = 8.dp)
+                )
+            }
+        } else {
+            Column(modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
+                CalendarHeader(
+                    monthTitle = "${year}年 ${month + 1}月",
+                    dateTitle = "${month + 1}月${selectedDay}日 · ${selectedTodos.size} 项",
+                    collapsed = collapsed,
+                    reduceMotion = reduceMotion,
+                    onPrevMonth = { monthOffset-- },
+                    onNextMonth = { monthOffset++ },
+                    onToggle = { collapsed = !collapsed }
+                )
+
+                // 月历网格：收起时整块高度归零，列表顶上来
+                AnimatedVisibility(
+                    visible = !collapsed,
+                    enter = expandVertically(
+                        animationSpec = tween(if (reduceMotion) 0 else 240),
+                        expandFrom = Alignment.Top
+                    ) + fadeIn(animationSpec = tween(if (reduceMotion) 0 else 160)),
+                    exit = shrinkVertically(
+                        animationSpec = tween(if (reduceMotion) 0 else 200),
+                        shrinkTowards = Alignment.Top
+                    ) + fadeOut(animationSpec = tween(if (reduceMotion) 0 else 120))
+                ) {
+                    Column {
+                        Spacer(Modifier.height(10.dp))
+                        CalendarMonthGrid(
+                            cells = cells,
+                            year = year,
+                            month = month,
+                            todayStart = todayStart,
+                            selectedDay = selectedDay,
+                            todos = todos,
+                            onSelectDay = { selectedDay = it }
                         )
+                        Spacer(Modifier.height(8.dp))
+                        DayHeading(month = month, day = selectedDay, count = selectedTodos.size)
                     }
                 }
 
-                Spacer(Modifier.height(4.dp))
+                TodoListScreen(
+                    todos = selectedTodos,
+                    emptyText = "这一天没有安排",
+                    onToggle = onToggle,
+                    onLongClick = onLongClick,
+                    onEdit = onEdit,
+                    onDuplicate = onDuplicate,
+                    onDelete = onDelete,
+                    modifier = Modifier.weight(1f),
+                    listState = listState,
+                    // 外框已经留了 20dp，列表不再重复加，卡片才和别的页面齐平
+                    contentPadding = PaddingValues(horizontal = 0.dp, vertical = 8.dp)
+                )
+            }
+        }
+    }
+}
 
-                cells.chunked(7).forEach { week ->
-                    Row(modifier = Modifier.fillMaxWidth()) {
-                        week.forEach { day ->
-                            if (day == null) {
-                                Spacer(Modifier.weight(1f).height(46.dp))
-                            } else {
-                                val cellStart = Calendar.getInstance().apply {
-                                    set(year, month, day, 0, 0, 0)
-                                    set(Calendar.MILLISECOND, 0)
-                                }.timeInMillis
-                                val isToday = cellStart == todayStart
-                                val isSelected = day == selectedDay
-                                val hasTodo = todos.any { it.occursOn(cellStart) }
-                                Box(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .height(46.dp)
-                                        .padding(2.dp)
-                                        .clip(RoundedCornerShape(radius.coerceAtMost(20.dp)))
-                                        .background(
-                                            when {
-                                                isSelected -> colors.accent
-                                                isToday -> colors.accentSoft
-                                                else -> Color.Transparent
-                                            }
-                                        )
-                                        .border(
-                                            1.dp,
-                                            if (isToday) colors.accent else Color.Transparent,
-                                            RoundedCornerShape(radius.coerceAtMost(20.dp))
-                                        )
-                                        .clickable { selectedDay = day },
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                        Text(
-                                            text = day.toString(),
-                                            color = if (isSelected) Color.White else colors.textPrimary,
-                                            fontSize = 13.sp,
-                                            fontWeight = if (isToday || isSelected) FontWeight.Bold else FontWeight.Normal
-                                        )
-                                        if (hasTodo) {
-                                            Spacer(Modifier.height(2.dp))
-                                            Box(
-                                                Modifier.size(4.dp).clip(CircleShape)
-                                                    .background(if (isSelected) Color.White else colors.accent)
-                                            )
-                                        }
+/** 星期行 + 月历网格，窄屏与宽屏共用 */
+@Composable
+private fun CalendarMonthGrid(
+    cells: List<Int?>,
+    year: Int,
+    month: Int,
+    todayStart: Long,
+    selectedDay: Int,
+    todos: List<Todo>,
+    onSelectDay: (Int) -> Unit
+) {
+    val colors = LocalShuangxuColors.current
+    val radius = LocalCornerRadius.current
+
+    Column {
+        Row(modifier = Modifier.fillMaxWidth()) {
+            listOf("一", "二", "三", "四", "五", "六", "日").forEach {
+                Text(
+                    text = it,
+                    color = colors.textTertiary,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+
+        Spacer(Modifier.height(4.dp))
+
+        cells.chunked(7).forEach { week ->
+            Row(modifier = Modifier.fillMaxWidth()) {
+                week.forEach { day ->
+                    if (day == null) {
+                        Spacer(Modifier.weight(1f).height(46.dp))
+                    } else {
+                        val cellStart = Calendar.getInstance().apply {
+                            set(year, month, day, 0, 0, 0)
+                            set(Calendar.MILLISECOND, 0)
+                        }.timeInMillis
+                        val isToday = cellStart == todayStart
+                        val isSelected = day == selectedDay
+                        val hasTodo = todos.any { it.occursOn(cellStart) }
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(46.dp)
+                                .padding(2.dp)
+                                .clip(RoundedCornerShape(radius.coerceAtMost(20.dp)))
+                                .background(
+                                    when {
+                                        isSelected -> colors.accent
+                                        isToday -> colors.accentSoft
+                                        else -> Color.Transparent
                                     }
+                                )
+                                .border(
+                                    1.dp,
+                                    if (isToday) colors.accent else Color.Transparent,
+                                    RoundedCornerShape(radius.coerceAtMost(20.dp))
+                                )
+                                .clickable { onSelectDay(day) },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text(
+                                    text = day.toString(),
+                                    color = if (isSelected) Color.White else colors.textPrimary,
+                                    fontSize = 13.sp,
+                                    fontWeight = if (isToday || isSelected) FontWeight.Bold else FontWeight.Normal
+                                )
+                                if (hasTodo) {
+                                    Spacer(Modifier.height(2.dp))
+                                    Box(
+                                        Modifier.size(4.dp).clip(CircleShape)
+                                            .background(if (isSelected) Color.White else colors.accent)
+                                    )
                                 }
                             }
                         }
                     }
                 }
-
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    text = "${month + 1} 月 $selectedDay 日 · ${selectedTodos.size} 项",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = colors.textSecondary,
-                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)
-                )
             }
         }
-
-        TodoListScreen(
-            todos = selectedTodos,
-            emptyText = "这一天没有安排",
-            onToggle = onToggle,
-            onLongClick = onLongClick,
-            onEdit = onEdit,
-            onDuplicate = onDuplicate,
-            onDelete = onDelete,
-            modifier = Modifier.weight(1f),
-            listState = listState,
-            // 外框已经留了 20dp，列表不再重复加，卡片才和别的页面齐平
-            contentPadding = PaddingValues(horizontal = 0.dp, vertical = 8.dp)
-        )
     }
+}
+
+/** 「12 月 7 日 · 3 项」这一行 */
+@Composable
+private fun DayHeading(month: Int, day: Int, count: Int) {
+    val colors = LocalShuangxuColors.current
+    Text(
+        text = "${month + 1} 月 $day 日 · $count 项",
+        style = MaterialTheme.typography.titleMedium,
+        color = colors.textSecondary,
+        modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)
+    )
 }
 
 /**
  * 日历顶栏。展开时显示年月，收起时显示「月日 · 条数」，右侧箭头随状态翻面
  * （收起为下箭头，展开为上箭头），点标题或箭头都能切换。
+ * 宽屏双栏下日历不会被收起，传 [toggleEnabled] = false 把箭头去掉。
  */
 @Composable
 private fun CalendarHeader(
@@ -286,7 +374,8 @@ private fun CalendarHeader(
     reduceMotion: Boolean,
     onPrevMonth: () -> Unit,
     onNextMonth: () -> Unit,
-    onToggle: () -> Unit
+    onToggle: () -> Unit,
+    toggleEnabled: Boolean = true
 ) {
     val colors = LocalShuangxuColors.current
     val arrowRotation by animateFloatAsState(
@@ -314,7 +403,7 @@ private fun CalendarHeader(
                     .weight(1f)
                     .height(36.dp)
                     .clip(RoundedCornerShape(10.dp))
-                    .clickable(onClick = onToggle),
+                    .then(if (toggleEnabled) Modifier.clickable(onClick = onToggle) else Modifier),
                 contentAlignment = Alignment.Center
             ) {
                 Crossfade(
@@ -343,23 +432,24 @@ private fun CalendarHeader(
                 )
             }
 
-            Box(
-                modifier = Modifier
-                    .size(34.dp)
-                    .clip(CircleShape)
-                    .background(colors.accentSoft)
-                    .clickable(onClick = onToggle),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.ExpandMore,
-                    contentDescription = if (collapsed) "展开日历" else "收起日历",
-                    tint = colors.accent,
-                    modifier = Modifier.size(22.dp).rotate(arrowRotation)
-                )
+            if (toggleEnabled) {
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .background(colors.accentSoft)
+                        .clickable(onClick = onToggle),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.ExpandMore,
+                        contentDescription = if (collapsed) "展开日历" else "收起日历",
+                        tint = colors.accent,
+                        modifier = Modifier.size(22.dp).rotate(arrowRotation)
+                    )
+                }
+                Spacer(Modifier.width(4.dp))
             }
-
-            Spacer(Modifier.width(4.dp))
         }
     }
 }

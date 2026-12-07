@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
@@ -164,6 +165,8 @@ fun TimePickerSheet(
 
             Column(
                 modifier = Modifier
+                    // 平板上收窄居中：满宽的话时间轮盘会散得太开
+                    .widthIn(max = 520.dp)
                     .fillMaxWidth()
                     .fillMaxHeight(0.92f)
                     .background(colors.sheetBackground, RoundedCornerShape(topStart = radius + 8.dp, topEnd = radius + 8.dp))

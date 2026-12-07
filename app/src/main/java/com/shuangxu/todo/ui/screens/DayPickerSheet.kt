@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
@@ -115,6 +116,8 @@ fun DayPickerSheet(
 
             Column(
                 modifier = Modifier
+                    // 平板上别把面板拉成一整行，收在 520dp 内居中更像一张卡片
+                    .widthIn(max = 520.dp)
                     .fillMaxWidth()
                     .fillMaxHeight(0.78f)
                     .background(

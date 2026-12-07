@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
@@ -77,6 +78,7 @@ import com.shuangxu.todo.data.Todo
 import com.shuangxu.todo.ui.components.DraggableNavBar
 import com.shuangxu.todo.ui.components.TodoActionMenu
 import com.shuangxu.todo.ui.components.UpdatePromptDialog
+import com.shuangxu.todo.ui.components.WideNavRail
 import com.shuangxu.todo.ui.theme.LocalReduceMotion
 import com.shuangxu.todo.ui.theme.LocalShuangxuColors
 import com.shuangxu.todo.util.formatFullDate
@@ -93,6 +95,23 @@ private fun sortTodos(list: List<Todo>): List<Todo> = list.sortedWith(
         .thenBy { it.priority }
         .thenByDescending { it.createdAt }
 )
+
+/**
+ * 宽屏下给单列内容限宽并居中。
+ *
+ * 平板上把列表拉满一整行，卡片会长得像横幅；收在 760dp 左右更接近阅读宽度。
+ * 窄屏直接透传，不做任何包装。
+ */
+@Composable
+private fun CenteredContent(wide: Boolean, content: @Composable () -> Unit) {
+    if (!wide) {
+        content()
+        return
+    }
+    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        Box(modifier = Modifier.widthIn(max = 760.dp).fillMaxHeight()) { content() }
+    }
+}
 
 @Composable
 fun HomeScreen(vm: MainViewModel, addRequests: Int = 0) {
@@ -226,12 +245,28 @@ fun HomeScreen(vm: MainViewModel, addRequests: Int = 0) {
     val progressTodos = remember(todos) { todos.filter { !it.isHabit } }
     val progressDone = remember(progressTodos) { progressTodos.count { it.done } }
 
+    // 底部胶囊栏与宽屏竖排栏共用这两个动作，避免两条导航各写一份逻辑
+    fun selectPage(page: String) {
+        selectedPage = page
+        val index = prefs.navOrder.indexOf(page)
+        if (index >= 0) scope.launch { pagerState.animateScrollToPage(index) }
+    }
+
+    fun addNewTodo() {
+        editingNote = null
+        startInNoteMode = false
+        showAdd = true
+    }
+
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
             .background(colors.background)
     ) {
         val widthPx = constraints.maxWidth.toFloat()
+        // 720dp 起走宽屏布局：左侧竖排导航 + 右侧内容。手机横屏也能到 700dp 左右，
+        // 所以门槛放在 720dp，避免小折叠屏横过来就换掉底部导航。
+        val wide = maxWidth >= 720.dp
 
         // ---------------------------------------------------------- 主页
         Box(
@@ -316,14 +351,25 @@ fun HomeScreen(vm: MainViewModel, addRequests: Int = 0) {
                     enter = fadeIn(animationSpec = tween(durationMillis = 220)),
                     exit = fadeOut(animationSpec = tween(durationMillis = 160))
                 ) {
-                Column(modifier = Modifier.fillMaxSize()) {
+                Row(modifier = Modifier.fillMaxSize()) {
+                if (wide) {
+                    WideNavRail(
+                        order = prefs.navOrder,
+                        selected = selectedPage,
+                        onSelect = { selectPage(it) },
+                        onAdd = { addNewTodo() },
+                        hapticEnabled = prefs.hapticFeedback
+                    )
+                }
+                Column(modifier = Modifier.weight(1f)) {
                 Box(modifier = Modifier.weight(1f)) {
                 HorizontalPager(
                     state = pagerState,
                     modifier = Modifier.fillMaxSize()
                 ) { pageIndex ->
                     when (prefs.navOrder.getOrNull(pageIndex)) {
-                        Pages.TODAY -> TodoListScreen(
+                        Pages.TODAY -> CenteredContent(wide) {
+                        TodoListScreen(
                             todos = todayTodos,
                             emptyText = "今日清空，霜序安宁",
                             onToggle = vm::toggle,
@@ -332,7 +378,9 @@ fun HomeScreen(vm: MainViewModel, addRequests: Int = 0) {
                             onDuplicate = { vm.duplicate(it.id) },
                             onDelete = { vm.delete(it.id) }
                         )
-                        Pages.ALL -> AllTodosScreen(
+                        }
+                        Pages.ALL -> CenteredContent(wide) {
+                        AllTodosScreen(
                             todos = activeTodos,
                             emptyText = "还没有待办，点右下角添加",
                             onToggle = vm::toggle,
@@ -341,7 +389,9 @@ fun HomeScreen(vm: MainViewModel, addRequests: Int = 0) {
                             onDuplicate = { vm.duplicate(it.id) },
                             onDelete = { vm.delete(it.id) }
                         )
-                        Pages.DONE -> TodoListScreen(
+                        }
+                        Pages.DONE -> CenteredContent(wide) {
+                        TodoListScreen(
                             todos = doneTodos,
                             emptyText = "已完成的事项会出现在这里",
                             onToggle = vm::toggle,
@@ -350,6 +400,7 @@ fun HomeScreen(vm: MainViewModel, addRequests: Int = 0) {
                             onDuplicate = { vm.duplicate(it.id) },
                             onDelete = { vm.delete(it.id) }
                         )
+                        }
                         Pages.CALENDAR -> CalendarScreen(
                             todos = todos,
                             onToggle = vm::toggle,
@@ -375,21 +426,16 @@ fun HomeScreen(vm: MainViewModel, addRequests: Int = 0) {
                     )
                 }
 
-                DraggableNavBar(
-                    order = prefs.navOrder,
-                    selected = selectedPage,
-                    onSelect = { page ->
-                        selectedPage = page
-                        val index = prefs.navOrder.indexOf(page)
-                        if (index >= 0) scope.launch { pagerState.animateScrollToPage(index) }
-                    },
-                    onAdd = {
-                        editingNote = null
-                        startInNoteMode = false
-                        showAdd = true
-                    },
-                    hapticEnabled = prefs.hapticFeedback
-                )
+                if (!wide) {
+                    DraggableNavBar(
+                        order = prefs.navOrder,
+                        selected = selectedPage,
+                        onSelect = { selectPage(it) },
+                        onAdd = { addNewTodo() },
+                        hapticEnabled = prefs.hapticFeedback
+                    )
+                }
+                }
                 }
                 }
 
@@ -399,6 +445,7 @@ fun HomeScreen(vm: MainViewModel, addRequests: Int = 0) {
                         slideInVertically(animationSpec = tween(durationMillis = 240)) { it / 36 },
                     exit = fadeOut(animationSpec = tween(durationMillis = 140))
                 ) {
+                    CenteredContent(wide) {
                     NoteScreen(
                         notes = notes,
                         onEdit = {
@@ -415,6 +462,7 @@ fun HomeScreen(vm: MainViewModel, addRequests: Int = 0) {
                         },
                         modifier = Modifier.fillMaxSize()
                     )
+                    }
                 }
                 }
         }
