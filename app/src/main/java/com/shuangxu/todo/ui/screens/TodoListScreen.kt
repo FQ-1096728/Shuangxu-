@@ -5,7 +5,9 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -32,7 +34,13 @@ fun TodoListScreen(
     onEdit: (Todo) -> Unit = {},
     onDuplicate: (Todo) -> Unit = {},
     onDelete: (Todo) -> Unit = {},
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    /**
+     * 外部传进来的滚动状态。日历页要靠它判断有没有在上划，好把月历收成一行；
+     * 其余页面不传，就地新建一个即可。
+     */
+    listState: LazyListState = rememberLazyListState(),
+    contentPadding: PaddingValues = PaddingValues(horizontal = 20.dp, vertical = 8.dp)
 ) {
     // 同一时刻只展开一张，避免整页同时摊开成一堆详情
     var expandedId by rememberSaveable { mutableStateOf("") }
@@ -44,7 +52,8 @@ fun TodoListScreen(
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
+        state = listState,
+        contentPadding = contentPadding,
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         items(items = todos, key = { it.id }) { todo ->
