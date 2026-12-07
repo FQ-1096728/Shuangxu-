@@ -20,7 +20,7 @@ data class TutorialStep(
 )
 
 /** 配图类型：用 Compose 现场绘制，不依赖图片资源，深浅色都能自动适配 */
-enum class TutorialArt { Tasks, Detail, Notes, Widget, Update, Prompt, Growth }
+enum class TutorialArt { Tasks, Detail, Notes, Widget, Update, Prompt, Growth, Sort }
 
 object Tutorial {
 
@@ -117,6 +117,18 @@ object Tutorial {
                 "导览里的插图都是现场画的，深色模式下也不会刺眼"
             ),
             art = TutorialArt.Growth
+        ),
+        TutorialStep(
+            id = "today_sort",
+            since = 28,
+            title = "今日列表可以换个排法",
+            lead = "今日页右上角的「智能排序」是个开关。事情一多，换个排法比翻得更快。",
+            bullets = listOf(
+                "智能排序：按时间先后走，快到点的自然排前面",
+                "优先级优先：高 → 中 → 低，同一级里再看时间",
+                "按优先级分组：分出置顶和高 / 中 / 低几段，各带小标题，一眼看清今天由什么构成"
+            ),
+            art = TutorialArt.Sort
         )
     )
 

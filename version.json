@@ -1,10 +1,10 @@
 {
-  "versionCode": 27,
-  "versionName": "v1.1.27",
-  "notes": "平板与宽屏适配：窗口宽于 720dp 时导航改为左侧竖排、内容限宽居中；日历页宽于 700dp 时改成左月历右列表的双栏；新建与时间面板在宽屏下收窄居中；允许分屏与自由窗口。手机上的上划收起日历保持不变。",
-  "apk": "https://github.com/FQ-1096728/Shuangxu-/releases/download/v1.1.27/shuangxu-v1.1.27.apk",
-  "size": 11211757,
-  "sha256": "e9bd2887e59d50c81813eaa28f3a8732e23a0df9440a2b1450f04f349cb12034",
+  "versionCode": 28,
+  "versionName": "v1.1.28",
+  "notes": "今日页新增排序开关：右上角可在「智能排序 / 优先级优先 / 按优先级分组」之间切换。分组模式会分出置顶与高、中、低几段，各带小标题与条数，段内仍按时间先后；选择会记住，下次打开还是这一种。",
+  "apk": "https://github.com/FQ-1096728/Shuangxu-/releases/download/v1.1.28/shuangxu-v1.1.28.apk",
+  "size": 11228141,
+  "sha256": "7fd97233d04d8c3cc3e57f60f61cd5a4cfc9313dcd25d535c30058e1ed869b1d",
   "publishedAt": "2026-12-07",
   "minVersionCode": 0
 }

@@ -224,6 +224,7 @@ private fun ArtFrame(art: TutorialArt) {
             TutorialArt.Update -> ArtUpdate()
             TutorialArt.Prompt -> ArtPrompt()
             TutorialArt.Growth -> ArtGrowth()
+            TutorialArt.Sort -> ArtSort()
         }
     }
 }
@@ -525,6 +526,68 @@ private fun GrowthRow(text: String, widthFraction: Float, colors: com.shuangxu.t
                 color = if (active) colors.textPrimary else colors.textTertiary.copy(alpha = 0.7f),
                 fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal
             )
+        }
+    }
+}
+
+@Composable
+private fun BoxScope.ArtSort() {
+    val colors = LocalShuangxuColors.current
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 36.dp),
+        verticalArrangement = Arrangement.spacedBy(9.dp)
+    ) {
+        SortDemoGroup("高优先级", 1, colors.priorityHigh, 0.68f)
+        SortDemoGroup("中优先级", 2, colors.priorityMedium, 0.54f)
+        SortDemoGroup("低优先级", 1, colors.priorityLow, 0.42f)
+    }
+}
+
+/**
+ * 分组示意图里的一段：细色条 +「高/中/低」+ 条数，下面跟几条卡片。
+ * 只画结构不画文字，避免插图里出现一堆看不清的小字。
+ */
+@Composable
+private fun SortDemoGroup(label: String, count: Int, accent: Color, barFraction: Float) {
+    val colors = LocalShuangxuColors.current
+    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Spacer(
+                Modifier
+                    .width(3.dp)
+                    .height(10.dp)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(accent)
+            )
+            Spacer(Modifier.width(6.dp))
+            Text(label, fontSize = 9.sp, color = colors.textSecondary)
+            Spacer(Modifier.width(5.dp))
+            Text("$count", fontSize = 8.sp, color = colors.textTertiary)
+        }
+        repeat(count) { index ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(9.dp))
+                    .background(colors.miCard)
+                    .padding(horizontal = 9.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(14.dp)
+                        .clip(CircleShape)
+                        .background(accent.copy(alpha = 0.22f))
+                )
+                Spacer(Modifier.width(8.dp))
+                Bar(
+                    fraction = if (index == 0) barFraction else barFraction * 0.72f,
+                    height = 6.dp,
+                    color = colors.textPrimary.copy(alpha = 0.3f)
+                )
+            }
         }
     }
 }

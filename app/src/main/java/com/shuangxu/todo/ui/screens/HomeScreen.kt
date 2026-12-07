@@ -19,6 +19,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -38,9 +39,13 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material.icons.rounded.SystemUpdate
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -81,6 +86,7 @@ import com.shuangxu.todo.ui.components.UpdatePromptDialog
 import com.shuangxu.todo.ui.components.WideNavRail
 import com.shuangxu.todo.ui.theme.LocalReduceMotion
 import com.shuangxu.todo.ui.theme.LocalShuangxuColors
+import com.shuangxu.todo.ui.theme.ShuangxuColors
 import com.shuangxu.todo.util.formatFullDate
 import com.shuangxu.todo.viewmodel.MainViewModel
 import com.shuangxu.todo.viewmodel.TutorialViewModel
@@ -88,13 +94,78 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
-private fun sortTodos(list: List<Todo>): List<Todo> = list.sortedWith(
-    compareByDescending<Todo> { it.pinned }
-        .thenBy { it.primaryTime == 0L }
-        .thenBy { it.primaryTime }
-        .thenBy { it.priority }
-        .thenByDescending { it.createdAt }
+/**
+ * 今日页排序方式。
+ *
+ * 0 智能：置顶 → 有时间在前 → 时间先后 → 优先级。日常最顺手，大多数时候不用改。
+ * 1 优先级：置顶 → 高 / 中 / 低 → 时间。事情杂但时间松时，先看要紧的。
+ * 2 分组：按优先级分区，每区带小标题，区里仍按时间走。一眼看清今天由什么构成。
+ */
+private const val SORT_SMART = 0
+private const val SORT_PRIORITY = 1
+private const val SORT_SECTION = 2
+
+/** 三档排序的文案：值 / 名称 / 一句话说明 */
+private val SORT_MODES = listOf(
+    Triple(SORT_SMART, "智能排序", "按时间先后，到点要紧的靠前"),
+    Triple(SORT_PRIORITY, "优先级优先", "高 → 中 → 低，同级看时间"),
+    Triple(SORT_SECTION, "按优先级分组", "分出置顶与三级，各带小标题")
 )
+
+private fun sortTodos(list: List<Todo>, mode: Int = SORT_SMART): List<Todo> =
+    if (mode == SORT_PRIORITY) {
+        list.sortedWith(
+            compareByDescending<Todo> { it.pinned }
+                .thenBy { it.priority }
+                .thenBy { it.primaryTime == 0L }
+                .thenBy { it.primaryTime }
+                .thenByDescending { it.createdAt }
+        )
+    } else {
+        list.sortedWith(
+            compareByDescending<Todo> { it.pinned }
+                .thenBy { it.primaryTime == 0L }
+                .thenBy { it.primaryTime }
+                .thenBy { it.priority }
+                .thenByDescending { it.createdAt }
+        )
+    }
+
+private fun priorityLabel(priority: Int): String = when (priority) {
+    0 -> "高优先级"
+    1 -> "中优先级"
+    2 -> "低优先级"
+    else -> "其他"
+}
+
+private fun priorityAccent(priority: Int, colors: ShuangxuColors): Color = when (priority) {
+    0 -> colors.priorityHigh
+    1 -> colors.priorityMedium
+    2 -> colors.priorityLow
+    else -> colors.textTertiary
+}
+
+/**
+ * 把已排好序的今日列表切成「置顶 / 高 / 中 / 低」几段。
+ *
+ * 置顶单独成段而不是混进优先级里：置顶是用户手动指定的「先看这个」，
+ * 优先级是事情的轻重，两者语义不同，混在一起会让置顶在分组里丢掉存在感。
+ * 段内顺序沿用传进来的列表（已按时间排过）。
+ */
+private fun buildSections(list: List<Todo>, colors: ShuangxuColors): List<TodoSection> {
+    val pinned = list.filter { it.pinned }
+    val rest = list.filter { !it.pinned }
+    val sections = mutableListOf<TodoSection>()
+    if (pinned.isNotEmpty()) {
+        sections += TodoSection("置顶", colors.accent, pinned)
+    }
+    rest.groupBy { it.priority }.toSortedMap().forEach { (priority, items) ->
+        if (items.isNotEmpty()) {
+            sections += TodoSection(priorityLabel(priority), priorityAccent(priority, colors), items)
+        }
+    }
+    return sections
+}
 
 /**
  * 宽屏下给单列内容限宽并居中。
@@ -238,7 +309,15 @@ fun HomeScreen(vm: MainViewModel, addRequests: Int = 0) {
         }
     }
 
-    val todayTodos = remember(todos) { sortTodos(todos.filter { it.showInToday }) }
+    // 分组模式下先按时间排一遍，段内顺序才有意义；排序方式本身只管分段
+    val todaySort = prefs.todaySort
+    val todayTodos = remember(todos, todaySort) {
+        sortTodos(
+            todos.filter { it.showInToday },
+            if (todaySort == SORT_SECTION) SORT_SMART else todaySort
+        )
+    }
+    val todaySections = if (todaySort == SORT_SECTION) buildSections(todayTodos, colors) else null
     val activeTodos = remember(todos) { sortTodos(todos.filter { !it.done }) }
     val doneTodos = remember(todos) { todos.filter { it.done }.sortedByDescending { it.doneAt } }
     // 打卡任务永远不会有「完成」这一步，放进进度分母会让分母只增不减
@@ -369,15 +448,23 @@ fun HomeScreen(vm: MainViewModel, addRequests: Int = 0) {
                 ) { pageIndex ->
                     when (prefs.navOrder.getOrNull(pageIndex)) {
                         Pages.TODAY -> CenteredContent(wide) {
+                        Column(modifier = Modifier.fillMaxSize()) {
+                        TodaySortBar(
+                            mode = todaySort,
+                            onSelect = { vm.setTodaySortMode(it) }
+                        )
                         TodoListScreen(
                             todos = todayTodos,
+                            sections = todaySections,
                             emptyText = "今日清空，霜序安宁",
                             onToggle = vm::toggle,
                             onLongClick = { menuTodo = it },
                             onEdit = { openEditor(it) },
                             onDuplicate = { vm.duplicate(it.id) },
-                            onDelete = { vm.delete(it.id) }
+                            onDelete = { vm.delete(it.id) },
+                            modifier = Modifier.weight(1f)
                         )
+                        }
                         }
                         Pages.ALL -> CenteredContent(wide) {
                         AllTodosScreen(
@@ -757,6 +844,93 @@ private fun SceneSwitcher(
 ) {
     AnimatedVisibility(visible = visible, enter = enter, exit = exit) {
         content()
+    }
+}
+
+/**
+ * 今日页右上角的排序开关。
+ *
+ * 做成轻胶囊而不是列表顶部的整条工具条：排序不是每天都要调的东西，
+ * 常驻一行会白白吃掉第一屏的纵向空间，缩成右上角一个词就够了。
+ */
+@Composable
+private fun TodaySortBar(mode: Int, onSelect: (Int) -> Unit) {
+    val colors = LocalShuangxuColors.current
+    var expanded by remember { mutableStateOf(false) }
+    val current = SORT_MODES.firstOrNull { it.first == mode } ?: SORT_MODES[0]
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp, vertical = 2.dp),
+        horizontalArrangement = Arrangement.End,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box {
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(colors.surfaceGlass)
+                    .clickable { expanded = true }
+                    .padding(horizontal = 10.dp, vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.SwapVert,
+                    contentDescription = null,
+                    tint = colors.textSecondary,
+                    modifier = Modifier.size(15.dp)
+                )
+                Spacer(Modifier.width(4.dp))
+                Text(
+                    text = current.second,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = colors.textSecondary
+                )
+            }
+
+            DropdownMenu(
+                expanded = expanded,
+                onDismissRequest = { expanded = false },
+                modifier = Modifier.width(212.dp),
+                shape = RoundedCornerShape(18.dp),
+                containerColor = colors.surfaceStrong
+            ) {
+                SORT_MODES.forEach { option ->
+                    DropdownMenuItem(
+                        text = {
+                            Column {
+                                Text(
+                                    text = option.second,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = if (option.first == mode) colors.accent else colors.textPrimary
+                                )
+                                Text(
+                                    text = option.third,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = colors.textTertiary
+                                )
+                            }
+                        },
+                        trailingIcon = {
+                            if (option.first == mode) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Check,
+                                    contentDescription = null,
+                                    tint = colors.accent,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        },
+                        onClick = {
+                            expanded = false
+                            // 点当前项只是关掉菜单，不必写一次盘
+                            if (option.first != mode) onSelect(option.first)
+                        }
+                    )
+                }
+            }
+        }
     }
 }
 
