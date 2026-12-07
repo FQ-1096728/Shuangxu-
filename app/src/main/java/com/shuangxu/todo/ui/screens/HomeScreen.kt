@@ -76,10 +76,12 @@ import com.shuangxu.todo.viewmodel.UpdateViewModel
 import com.shuangxu.todo.data.Todo
 import com.shuangxu.todo.ui.components.DraggableNavBar
 import com.shuangxu.todo.ui.components.TodoActionMenu
+import com.shuangxu.todo.ui.components.UpdatePromptDialog
 import com.shuangxu.todo.ui.theme.LocalReduceMotion
 import com.shuangxu.todo.ui.theme.LocalShuangxuColors
 import com.shuangxu.todo.util.formatFullDate
 import com.shuangxu.todo.viewmodel.MainViewModel
+import com.shuangxu.todo.viewmodel.TutorialViewModel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
@@ -117,6 +119,15 @@ fun HomeScreen(vm: MainViewModel, addRequests: Int = 0) {
     // 更新流程独立成一个 VM：启动时自动查一次清单（只查不下载）
     val updateVm: UpdateViewModel = viewModel()
     val updateState by updateVm.state.collectAsStateWithLifecycle()
+
+    // 功能导览：有新内容才出现（老用户升级只补看新增的几条）
+    val tutorialVm: TutorialViewModel = viewModel()
+    val tutorialSteps by tutorialVm.steps.collectAsState()
+    val tutorialVisible by tutorialVm.visible.collectAsState()
+
+    // 弹窗出现时把下层页面糊掉，形成「模糊背景 + 高亮卡片」；
+    // 导览是全屏的不透明页，它在的时候不需要弹窗，也不需要模糊。
+    val promptOn = updateState.showPrompt && !tutorialVisible
 
     // 详情页的「修改」与长按菜单的「编辑」共用同一个入口
     fun openEditor(todo: Todo) {
@@ -275,7 +286,7 @@ fun HomeScreen(vm: MainViewModel, addRequests: Int = 0) {
                     radius = size.width * 0.92f
                 )
             }
-            .then(if (menuTodo != null) Modifier.blur(14.dp) else Modifier)
+            .then(if (menuTodo != null || promptOn) Modifier.blur(if (promptOn) 18.dp else 14.dp) else Modifier)
     ) {
             Column(modifier = Modifier.fillMaxSize()) {
                 HomeTopBar(
@@ -287,11 +298,11 @@ fun HomeScreen(vm: MainViewModel, addRequests: Int = 0) {
                     onSettings = { openSettings() }
                 )
 
-                // 自动检查到新版时的一行提示；点「稍后」就不再出现，直到下次手动检查
+                // 自动检查到新版时的一行提示；点开是弹窗，点「稍后」就不再出现，直到下次手动检查
                 if (updateState.showBanner) {
                     UpdateBanner(
                         version = updateState.info?.versionName.orEmpty(),
-                        onOpen = { showAbout = true },
+                        onOpen = { updateVm.openPrompt() },
                         onDismiss = { updateVm.dismissBanner() }
                     )
                 }
@@ -429,6 +440,7 @@ fun HomeScreen(vm: MainViewModel, addRequests: Int = 0) {
                 modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer { translationX = size.width * pushed }
+                    .then(if (promptOn) Modifier.blur(18.dp) else Modifier)
             ) {
                 // 左缘投影：画在页面左外侧，不参与裁剪；推到满屏时自然移出屏幕
                 Spacer(
@@ -461,7 +473,8 @@ fun HomeScreen(vm: MainViewModel, addRequests: Int = 0) {
                     SettingsScreen(
                         vm = vm,
                         onBack = { closeSettings() },
-                        onOpenAbout = { showAbout = true }
+                        onOpenAbout = { showAbout = true },
+                        onOpenTutorial = { tutorialVm.open(auto = false) }
                     )
                 }
             }
@@ -593,12 +606,38 @@ fun HomeScreen(vm: MainViewModel, addRequests: Int = 0) {
         // ---------------------------------------------------------- 关于软件（压在最上层）
         AnimatedVisibility(
             visible = showAbout,
+            modifier = Modifier.then(if (promptOn) Modifier.blur(18.dp) else Modifier),
             enter = slideInHorizontally(animationSpec = tween(260, easing = FastOutSlowInEasing)) { it } +
                 fadeIn(animationSpec = tween(180)),
             exit = slideOutHorizontally(animationSpec = tween(220, easing = FastOutSlowInEasing)) { it } +
                 fadeOut(animationSpec = tween(140))
         ) {
             AboutScreen(vm = updateVm, onBack = { showAbout = false })
+        }
+
+        // ---------------------------------------------------------- 更新提醒弹窗
+        // 教程在时不叠弹窗：一次只让用户处理一件事，教程关掉后弹窗会自己出现。
+        if (promptOn) {
+            UpdatePromptDialog(
+                versionName = updateState.info?.versionName.orEmpty(),
+                publishedAt = updateState.info?.publishedAt.orEmpty(),
+                lines = updateState.noteLines,
+                downloading = updateState.downloading,
+                progress = updateState.progress,
+                error = updateState.error,
+                installBlocked = updateState.installBlocked,
+                onDownload = { updateVm.download() },
+                onCancelDownload = { updateVm.cancelDownload() },
+                onInstallAgain = { updateVm.reinstallIfReady() },
+                onClose = { updateVm.dismissPrompt() },
+                onSuppressToday = { updateVm.suppressPromptToday() },
+                onIgnore = { updateVm.ignoreVersion() }
+            )
+        }
+
+        // ---------------------------------------------------------- 功能导览（最上层）
+        if (tutorialVisible) {
+            TutorialOverlay(steps = tutorialSteps, onFinish = { tutorialVm.finish() })
         }
     }
 }

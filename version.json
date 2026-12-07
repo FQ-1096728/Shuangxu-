@@ -1,10 +1,10 @@
 {
-  "versionCode": 24,
-  "versionName": "v1.1.24",
-  "notes": "省电优化：小组件不再每 30 分钟唤醒一次系统，改为数据变化/跨天/亮屏时刷新；去掉启动时重复联网检查（改为 12 小时节流）；连续勾选不再重复推送小组件与通知；高频调试日志默认不落盘（设置页可临时开启详细日志）。",
-  "apk": "https://github.com/FQ-1096728/Shuangxu-/releases/download/v1.1.24/shuangxu-v1.1.24.apk",
-  "size": 11162581,
-  "sha256": "008ed63aa3d735f8bec5873a1444f376fb3b2477a13938e33a40a46a3a2515f5",
-  "publishedAt": "2026-12-05",
+  "versionCode": 25,
+  "versionName": "v1.1.25",
+  "notes": "新增更新提醒弹窗：发现新版时直接弹卡片列出更新内容，带下载进度、右上角关闭、「今日不再提示」与「忽略此版本」，弹窗出现时下层页面自动虚化；新增功能导览：图文说明主要功能，升级后只展示新增条目，设置页可随时重看；导览插图全部现场绘制，跟随深色模式。",
+  "apk": "https://github.com/FQ-1096728/Shuangxu-/releases/download/v1.1.25/shuangxu-v1.1.25.apk",
+  "size": 11195349,
+  "sha256": "b61d8684454b20d9f3da5eba2e97e32359f6b0391bca623bf6de55eb397198bf",
+  "publishedAt": "2026-12-07",
   "minVersionCode": 0
 }
