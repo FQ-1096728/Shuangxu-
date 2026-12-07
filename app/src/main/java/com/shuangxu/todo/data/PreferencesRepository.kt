@@ -39,8 +39,16 @@ data class AppPrefs(
      * null / 0 表示从未学过（全新安装，展示全部基础功能）；
      * 老用户首次升级到含导览的版本时会被初始化成 [Tutorial.BASELINE]。
      */
-    val tutorialSeenCode: Int? = null
-)
+    val tutorialSeenCode: Int? = null,
+    /**
+     * 今日页排序方式：0=智能（时间优先）1=优先级优先 2=按优先级分组。
+     * 可空是为了兼容旧数据 —— Gson 走 Unsafe，缺字段时读到 null，正好等于「智能」。
+     */
+    val todaySortMode: Int? = null
+) {
+    /** 归一化后的排序方式，越界值一律当智能排序 */
+    val todaySort: Int get() = (todaySortMode ?: 0).coerceIn(0, 2)
+}
 
 class PreferencesRepository private constructor(private val context: Context) {
 
@@ -109,6 +117,11 @@ class PreferencesRepository private constructor(private val context: Context) {
     /** 记录「导览已学到哪个版本」；传当前 versionCode 即表示全部看完 */
     fun setTutorialSeenCode(code: Int) {
         save(_prefs.value.copy(tutorialSeenCode = code))
+    }
+
+    /** 切换今日页排序方式：0=智能 1=优先级优先 2=按优先级分组 */
+    fun setTodaySortMode(mode: Int) {
+        save(_prefs.value.copy(todaySortMode = mode.coerceIn(0, 2)))
     }
 
     fun addCustomTag(tag: String) {

@@ -71,6 +71,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setLogVerbose(enabled: Boolean) = prefRepo.setLogVerbose(enabled)
 
+    /** 今日页排序方式：0=智能 1=优先级优先 2=按优先级分组 */
+    fun setTodaySortMode(mode: Int) = prefRepo.setTodaySortMode(mode)
+
     fun find(id: String) = todoRepo.find(id)
 
     // ------------------------------------------------------------------ 笔记
