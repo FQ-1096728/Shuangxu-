@@ -13,6 +13,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.channels.Channel
 import java.io.File
 import java.net.HttpURLConnection
@@ -72,6 +73,9 @@ object UpdateChecker {
     private const val CONNECT_TIMEOUT = 6_000
     private const val READ_TIMEOUT = 12_000
 
+    /** CDN 先给了清单后，再多等这么久看看直连线路有没有更新的一份 */
+    private const val FRESH_GRACE_MS = 1_500L
+
     /** 仓库没公开或清单没推上去时统一用这条文案，UI 再补一句可操作的提示 */
     const val MISSING_MANIFEST_ERROR = "版本清单不存在（HTTP 404）"
 
@@ -120,11 +124,25 @@ object UpdateChecker {
         var authoritySaysMissing = false
         var found: CheckResult? = null
         for (i in sources.indices) {
-            val (source, outcome) = channel.receive()
+            // CDN 有小时级缓存，先命中它时再等一会儿其它线路：不然会拿着昨天的清单
+            // 告诉用户「已是最新」，刚发的版本得等缓存过期才被看见。
+            val viaCdn = found != null && found?.source?.canDownload == false
+            val next = when {
+                found == null -> channel.receive()
+                viaCdn -> withTimeoutOrNull(FRESH_GRACE_MS) { channel.receive() }
+                else -> null
+            } ?: break
+            val (source, outcome) = next
             val info = outcome.getOrNull()
             if (info != null) {
                 AppLog.i("Update", "清单拉取成功：${source.label} · ${info.versionName}")
-                if (found == null) found = CheckResult(info = info, source = source)
+                val known = found?.info
+                if (known != null && known.versionCode >= info.versionCode) {
+                    // 同一版或更旧：保留已知最新的一份，忽略这条（多为 CDN 缓存滞后）
+                    AppLog.d("Update", "忽略较旧的清单：${source.label} · ${info.versionName}")
+                } else {
+                    found = CheckResult(info = info, source = source)
+                }
             } else {
                 val error = outcome.exceptionOrNull()
                 val reason = error?.message ?: "未知错误"
@@ -136,8 +154,8 @@ object UpdateChecker {
                     if (source.isAuthority) authoritySaysMissing = true
                 }
             }
-            // 已经拿到清单，或已经能确定「清单不存在」，剩下的线路都不用等
-            if (found != null || authoritySaysMissing) break
+            // 拿到的是直连/加速线路的清单（不受缓存影响），或已能确定「清单不存在」，就不必再等
+            if (found?.source?.canDownload == true || authoritySaysMissing) break
         }
 
         jobs.forEach { it.cancel() }
