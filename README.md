@@ -6,7 +6,7 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Android](https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white)](https://github.com/FQ-1096728/Shuangxu-)
 
-液态玻璃风格的 Android 待办应用。原生 Kotlin + Jetpack Compose 编写，v1.1.25。
+液态玻璃风格的 Android 待办应用。原生 Kotlin + Jetpack Compose 编写，v1.1.26。
 
 单 Activity + Compose，无第三方 UI 框架、无网络依赖（除更新检测）。待办、长期任务、打卡、笔记四类内容共用一套卡片骨架；桌面小组件、HyperOS 超级岛、打卡提醒都是原生实现。
 
@@ -42,7 +42,7 @@
 - 底部导航新增随选中页滑动的椭圆强调动画（强调块 56dp 高，完整包住图标与文字）；导航栏长度加大、格子按栏宽均分，图标/文字/强调块共用同一中心线，首尾格离胶囊圆角留 18dp 余量不再被裁；深色模式玻璃改为真正低透明度透光（靠高光与描边勾形）。
 - 首页柔光背景改为径向渐变直接绘制，右下角不再出现裁剪圆形留下的硬边线。
 - 设置页「个性化」分组收录深色模式（跟随系统 / 浅色 / 深色按钮选项）与组件圆角。
-- 版本号固定为 `v1.1` 前缀，后续版本在 v1.1 后追加数字（当前 versionName `v1.1.25`，versionCode 25）。
+- 版本号固定为 `v1.1` 前缀，后续版本在 v1.1 后追加数字（当前 versionName `v1.1.26`，versionCode 26）。
 
 ### 新建事项面板（参照参考图重构）
 
@@ -153,6 +153,16 @@ GITHUB_TOKEN=ghp_xxx python3 scripts/publish_once.py
 教程是在 `versionCode 24` 引进的（`Tutorial.BASELINE`）。老用户的数据里没有这个字段，此时用「有没有待办/笔记」区分：存过内容的是老用户，按基线处理只补新增；一片空白才是真正的第一次使用。
 
 **以后加新功能要做的事**：在 `data/Tutorial.kt` 的 `STEPS` 里追加一条，`since` 写成发布版本号，并在 `TutorialArt` 里补一个插图（或复用现有）。老用户下次启动就会看到这一条，不会被迫重看已会的内容。
+
+### 日历页收起手势（v1.1.26）
+
+日历页顶部的月历会随手势让位：**任务列表往上划超过 24dp，月历自动收成一行**，右侧箭头翻成下箭头；点箭头（或点顶栏中间的标题）恢复完整月历，箭头转回上箭头。
+
+收起后那一行显示「12月7日 · 3 项」，把原本在网格下方的日期与条数挪上来，所以信息一条不少。实现上不是两组布局切换，而是同一张顶栏卡片 + 一段 `AnimatedVisibility`（`expandVertically` / `shrinkVertically` + 淡入淡出），列表高度随动画平滑增长，不会跳。
+
+判断上划用的是 `LazyListState` 的 `firstVisibleItemIndex` 与 `firstVisibleItemScrollOffset`：索引差要折算成像素（每项按 4000px 估），否则翻过一整张卡片只算 1，永远达不到阈值；方向相反立刻清零，来回撸不会抖。收起/展开本身会让列表可视高度变化、位置必然跳一次，所以状态一翻转就重置基准，避免把布局变化误当成上划。`LocalReduceMotion` 打开时动画时长为 0。
+
+顺带修的两处：列表在日历页原先被套了两层 20dp 内边距（外框 + 列表自身），卡片比其它页多缩进 20dp，现在由 `TodoListScreen` 的 `contentPadding` 参数控制，日历页传 0；换月后若原选中的日子不存在（31 号翻到 2 月），自动退到该月最后一天而不是溢出到下个月。
 
 ### 自动适配系统导航方式（v1.1.19）
 
