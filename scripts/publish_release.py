@@ -12,6 +12,7 @@ token 的取用顺序：
 """
 
 import argparse
+import hashlib
 import json
 import os
 import ssl
@@ -78,6 +79,14 @@ def read_json(response):
         return json.loads(response.read().decode("utf-8"))
 
 
+def sha256_of(path: str) -> str:
+    digest = hashlib.sha256()
+    with open(path, "rb") as handle:
+        for chunk in iter(lambda: handle.read(1 << 20), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
 def find_release(repo: str, tag: str, token: str):
     try:
         response = call(f"{API}/repos/{repo}/releases/tags/{tag}", token)
@@ -140,17 +149,28 @@ def main() -> int:
         print(f"      已创建：{release['html_url']}")
     else:
         print(f"[1/3] Release 已存在，复用：{release['html_url']}")
+        if notes and (release.get("body") or "") != notes:
+            # 同一版本重新出包（改了代码但版本号没动）时，把说明也一并刷新
+            release = read_json(call(
+                f"{API}/repos/{repo}/releases/{release['id']}", token, method="PATCH",
+                payload={"body": notes},
+            ))
+            print("      更新说明已刷新")
 
     release_id = release["id"]
     existing = {asset["name"]: asset for asset in release.get("assets", [])}
     asset_name = os.path.basename(apk)
+    local_digest = "sha256:" + sha256_of(apk)
 
     if asset_name in existing:
         old = existing[asset_name]
-        if old["size"] == size:
-            print(f"[2/3] 资产 {asset_name} 已存在且大小一致，跳过上传")
+        # 只比大小不够：重新编译常常大小一致而内容不同，那样会留下旧包、
+        # 清单里的 sha256 又指新包，下载校验必然失败
+        same = old["size"] == size and (old.get("digest") or local_digest) == local_digest
+        if same:
+            print(f"[2/3] 资产 {asset_name} 已存在且摘要一致，跳过上传")
         else:
-            print(f"[2/3] 资产同名但大小不同（{old['size']} → {size}），先删除后重传")
+            print(f"[2/3] 资产同名但内容不同（{old['size']} → {size} 字节），先删除后重传")
             call(f"{API}/repos/{repo}/releases/assets/{old['id']}", token, method="DELETE")
             existing.pop(asset_name, None)
 
