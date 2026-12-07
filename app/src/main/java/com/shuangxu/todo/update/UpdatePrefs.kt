@@ -45,6 +45,24 @@ class UpdatePrefs(context: Context) {
         get() = sp.getInt(KEY_DISMISSED, 0)
         set(value) = sp.edit().putInt(KEY_DISMISSED, value).apply()
 
+    /**
+     * 用户在更新弹窗上选了「今日不再提示」的日期（yyyy-MM-dd）。
+     * 只压到今天为止：明天启动、或手动检查，都还是可以再提醒一次。
+     */
+    var promptSuppressedDay: String
+        get() = sp.getString(KEY_PROMPT_DAY, "").orEmpty()
+        set(value) = sp.edit().putString(KEY_PROMPT_DAY, value).apply()
+
+    /**
+     * 用户点了「忽略此版本」。
+     *
+     * 与 [dismissedCode] 的区别：那个是横幅上的「稍后」，每次检查到新版都会被清零重来；
+     * 这个是弹窗上的「忽略」，必须一直有效，否则下次检查又弹，等于没选项。
+     */
+    var ignoredCode: Int
+        get() = sp.getInt(KEY_IGNORED, 0)
+        set(value) = sp.edit().putInt(KEY_IGNORED, value).apply()
+
     /** 用户手动指定的源；null 表示「自动」 */
     fun pickedSource(): UpdateSource? = UpdateSource.fromKey(sourceKey)
 
@@ -60,5 +78,7 @@ class UpdatePrefs(context: Context) {
         const val KEY_SOURCE_LEGACY = "source_index"
         const val KEY_LAST_CHECK = "last_check_at"
         const val KEY_DISMISSED = "dismissed_code"
+        const val KEY_PROMPT_DAY = "prompt_suppressed_day"
+        const val KEY_IGNORED = "ignored_code"
     }
 }

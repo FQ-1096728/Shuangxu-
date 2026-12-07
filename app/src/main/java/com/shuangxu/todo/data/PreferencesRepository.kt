@@ -33,7 +33,13 @@ data class AppPrefs(
      * 调试级日志是否落盘。用可空类型是因为 Gson 走 Unsafe 分配，
      * 老数据里没有这个键时读到的是 null，正好等于「关闭」。
      */
-    val logVerbose: Boolean? = null
+    val logVerbose: Boolean? = null,
+    /**
+     * 已经学到哪个 versionCode 的全部导览内容。
+     * null / 0 表示从未学过（全新安装，展示全部基础功能）；
+     * 老用户首次升级到含导览的版本时会被初始化成 [Tutorial.BASELINE]。
+     */
+    val tutorialSeenCode: Int? = null
 )
 
 class PreferencesRepository private constructor(private val context: Context) {
@@ -98,6 +104,11 @@ class PreferencesRepository private constructor(private val context: Context) {
     fun setLogVerbose(enabled: Boolean) {
         save(_prefs.value.copy(logVerbose = enabled))
         com.shuangxu.todo.util.AppLog.setVerbose(enabled)
+    }
+
+    /** 记录「导览已学到哪个版本」；传当前 versionCode 即表示全部看完 */
+    fun setTutorialSeenCode(code: Int) {
+        save(_prefs.value.copy(tutorialSeenCode = code))
     }
 
     fun addCustomTag(tag: String) {

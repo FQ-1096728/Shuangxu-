@@ -9,6 +9,7 @@ import com.shuangxu.todo.update.UpdateInfo
 import com.shuangxu.todo.update.UpdatePrefs
 import com.shuangxu.todo.update.UpdateSource
 import com.shuangxu.todo.util.AppLog
+import com.shuangxu.todo.util.dayKey
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -36,13 +37,27 @@ data class UpdateUiState(
     /** 选中的源名字；[UpdateSource.AUTO_KEY] 表示自动 */
     val sourceKey: String = UpdateSource.AUTO_KEY,
     val lastCheckAt: Long = 0L,
-    val dismissedCode: Int = 0
+    val dismissedCode: Int = 0,
+    /** 更新弹窗是否正在展示 */
+    val promptVisible: Boolean = false
 ) {
     val hasUpdate: Boolean get() = info?.hasUpdate == true
 
     /** 首页横幅：有新版、且没被「稍后」掉 */
     val showBanner: Boolean
         get() = hasUpdate && info?.versionCode != dismissedCode
+
+    /** 弹窗：有新版时才显示，且用户没把它关掉/忽略掉 */
+    val showPrompt: Boolean
+        get() = promptVisible && hasUpdate
+
+    /** 更新内容按条展示（清单里用「；」或换行分段） */
+    val noteLines: List<String>
+        get() = info?.notes.orEmpty()
+            .split('\n', '；', ';')
+            .map { it.trim().trimStart('-', '•', '*').trim() }
+            .filter { it.isNotBlank() }
+            .take(6)
 
     val selectedSource: UpdateSource? get() = UpdateSource.fromKey(sourceKey)
 
@@ -131,7 +146,9 @@ class UpdateViewModel(app: Application) : AndroidViewModel(app) {
                     ?.joinToString("\n"),
                 lastCheckAt = now,
                 // 查到新版就不再拦截横幅
-                dismissedCode = if (result.info?.hasUpdate == true) 0 else _state.value.dismissedCode
+                dismissedCode = if (result.info?.hasUpdate == true) 0 else _state.value.dismissedCode,
+                // 自动检查到新版才弹窗；手动检查时用户就在关于页，不必再糊一层
+                promptVisible = shouldPrompt(result.info, manual, now)
             )
             if (result.error != null) {
                 // 失败时把「走了哪些源、各自为什么失败、总共耗时」一次写全，排查时不用来回翻
@@ -220,6 +237,50 @@ class UpdateViewModel(app: Application) : AndroidViewModel(app) {
         val code = _state.value.info?.versionCode ?: return
         prefs.dismissedCode = code
         _state.value = _state.value.copy(dismissedCode = code)
+    }
+
+    // ------------------------------------------------------------ 更新弹窗
+
+    /**
+     * 自动检查到新版时是否该弹窗。
+     *
+     * 三道闸门：手动检查不弹（人已经在关于页看到全部信息）、「忽略此版本」永久有效、
+     * 「今日不再提示」只压当天。
+     */
+    private fun shouldPrompt(info: UpdateInfo?, manual: Boolean, now: Long): Boolean {
+        if (info?.hasUpdate != true) return false
+        if (manual) return false
+        if (prefs.ignoredCode == info.versionCode) return false
+        if (prefs.promptSuppressedDay == dayKey(now)) return false
+        return true
+    }
+
+    /** 右上角关闭：只收本次，横幅还在，下次启动或手动检查仍可再提醒 */
+    fun dismissPrompt() {
+        _state.value = _state.value.copy(promptVisible = false)
+    }
+
+    /** 今日不再提示：记下当天日期，今天内不再自动弹（手动点横幅仍可打开） */
+    fun suppressPromptToday() {
+        prefs.promptSuppressedDay = dayKey(System.currentTimeMillis())
+        _state.value = _state.value.copy(promptVisible = false)
+        AppLog.i("Update", "更新弹窗：今日不再提示")
+    }
+
+    /** 忽略此版本：弹窗与横幅一起收掉，直到出现更高的版本号 */
+    fun ignoreVersion() {
+        val code = _state.value.info?.versionCode ?: return
+        prefs.ignoredCode = code
+        prefs.dismissedCode = code
+        _state.value = _state.value.copy(promptVisible = false, dismissedCode = code)
+        AppLog.i("Update", "更新弹窗：忽略版本 $code")
+    }
+
+    /** 点首页横幅 → 重新打开弹窗（不受「今日不再提示」限制，这是用户主动要的） */
+    fun openPrompt() {
+        if (_state.value.hasUpdate) {
+            _state.value = _state.value.copy(promptVisible = true)
+        }
     }
 
     private companion object {

@@ -39,6 +39,7 @@ import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.FileDownload
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.IosShare
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Palette
@@ -91,7 +92,8 @@ private val THEME_LABELS = listOf("跟随系统", "浅色", "深色")
 fun SettingsScreen(
     vm: MainViewModel,
     onBack: () -> Unit,
-    onOpenAbout: () -> Unit = {}
+    onOpenAbout: () -> Unit = {},
+    onOpenTutorial: () -> Unit = {}
 ) {
     val colors = LocalShuangxuColors.current
     val prefs by vm.prefs.collectAsState()
@@ -442,6 +444,15 @@ fun SettingsScreen(
                     modifier = Modifier.padding(start = 64.dp, end = 16.dp, top = 2.dp, bottom = 10.dp)
                 )
             }
+        }
+
+        MiGroup(visible = hit("帮助 教程 导览 新手 功能 说明 怎么用"), index = 7) {
+            MiSettingRow(
+                icon = Icons.Rounded.MenuBook,
+                iconColor = Color(0xFF5856D6),
+                title = "功能导览",
+                subtitle = "图文说明主要功能；有新功能时会自动补上"
+            ) { onOpenTutorial() }
         }
 
         MiGroup(visible = hit("HyperOS 超级岛 通知 同步"), index = 5) {
