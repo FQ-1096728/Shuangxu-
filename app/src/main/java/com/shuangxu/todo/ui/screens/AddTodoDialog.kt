@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
@@ -411,6 +412,8 @@ fun AddTodoDialog(
             ) {
             Box(
                 modifier = Modifier
+                    // 平板上把面板收在 620dp 内居中，避免输入区被拉到一屏宽
+                    .widthIn(max = 620.dp)
                     .fillMaxWidth()
                     .fillMaxHeight(sheetFraction)
                     .graphicsLayer {

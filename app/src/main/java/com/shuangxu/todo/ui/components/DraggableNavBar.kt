@@ -67,7 +67,7 @@ import com.shuangxu.todo.ui.util.rememberSystemNav
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-private fun pageMeta(page: String): Pair<ImageVector, String> = when (page) {
+internal fun pageMeta(page: String): Pair<ImageVector, String> = when (page) {
     Pages.TODAY -> Icons.Rounded.WbSunny to "今日"
     Pages.ALL -> Icons.AutoMirrored.Rounded.List to "全部"
     Pages.DONE -> Icons.Rounded.CheckCircle to "已完成"
