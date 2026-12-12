@@ -10,6 +10,10 @@
     <uses-permission android:name="android.permission.VIBRATE" />
     <!-- 打卡提醒需要按时触发；未授权时应用自动降级为非精确闹钟 -->
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <!-- 系统闹钟提醒：锁屏/息屏时全屏拉起响铃页（Android 14 起需用户在系统里允许） -->
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+    <!-- 到点前短暂唤醒一下屏幕，让通知与全屏页来得及启动 -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
 
     <application
         android:name=".ShuangxuApp"
@@ -136,6 +140,29 @@
                 <action android:name="com.shuangxu.todo.HABIT_CHECK_IN" />
             </intent-filter>
         </receiver>
+
+        <!-- 事项提醒：到点响铃、通知上的「完成 / 稍后」 -->
+        <receiver
+            android:name=".reminder.TaskReminderReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.shuangxu.todo.TASK_REMIND" />
+                <action android:name="com.shuangxu.todo.TASK_REMIND_DONE" />
+                <action android:name="com.shuangxu.todo.TASK_REMIND_SNOOZE" />
+            </intent-filter>
+        </receiver>
+
+        <!-- 全屏响铃页：锁屏可见、亮屏、不留在最近任务里 -->
+        <activity
+            android:name=".alarm.AlarmRingActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleInstance"
+            android:showWhenLocked="true"
+            android:taskAffinity="${applicationId}.alarm"
+            android:theme="@style/ShuangxuAlarmTheme"
+            android:turnScreenOn="true"
+            android:windowSoftInputMode="stateAlwaysHidden" />
 
     </application>
 

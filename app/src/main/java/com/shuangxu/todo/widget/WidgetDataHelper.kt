@@ -9,6 +9,7 @@ import android.graphics.Paint
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.RemoteViews
+import androidx.core.content.ContextCompat
 import com.shuangxu.todo.MainActivity
 import com.shuangxu.todo.R
 import com.shuangxu.todo.data.PreferencesRepository
@@ -44,6 +45,11 @@ object WidgetDataHelper {
         R.id.time1, R.id.time2, R.id.time3, R.id.time4, R.id.time5, R.id.time6, R.id.time7
     )
 
+    /** 第 n 行上方的分割线；第 1 行没有，用 0 占位保持下标对齐 */
+    private val DIVIDERS = listOf(
+        0, R.id.div2, R.id.div3, R.id.div4, R.id.div5, R.id.div6, R.id.div7
+    )
+
     private const val FLAG_STRIKE = Paint.STRIKE_THRU_TEXT_FLAG or Paint.ANTI_ALIAS_FLAG
 
     // ------------------------------------------------------------------ 数据
@@ -68,13 +74,16 @@ object WidgetDataHelper {
         val items = widgetTodos(context).take(kind.rows)
         val remaining = items.count { !it.done }
 
-        views.setTextViewText(R.id.widget_title, "霜序")
+        views.setTextViewText(R.id.widget_title, "待办")
+        // 副标题放日期：小组件上「今天几号」比「霜序」有用得多，也贴近 HyperOS 的日期式标题
+        views.setTextViewText(R.id.widget_sub, dateLabel(kind))
         views.setTextViewText(
             R.id.widget_count,
             when {
-                all.isEmpty() -> "暂无待办"
+                all.isEmpty() -> "暂无"
                 remaining == 0 -> "全部完成"
-                else -> "$remaining 项待办"
+                kind == WidgetKind.SMALL -> "$remaining 项"
+                else -> "还剩 $remaining 项"
             }
         )
 
@@ -98,14 +107,25 @@ object WidgetDataHelper {
     }
 
     private fun bindRows(context: Context, views: RemoteViews, kind: WidgetKind, items: List<Todo>) {
+        val textPrimary = ContextCompat.getColor(context, R.color.widget_text_primary)
+        val textSecondary = ContextCompat.getColor(context, R.color.widget_text_secondary)
+        val accent = ContextCompat.getColor(context, R.color.widget_accent)
+        val danger = ContextCompat.getColor(context, R.color.widget_danger)
+
         for (index in 0 until kind.rows) {
-            val rowId = ROWS[index]
             val todo = items.getOrNull(index)
+            // 分割线跟着下面那行走：末行被隐藏时，不留下一条悬空的线
+            if (index > 0) {
+                views.setViewVisibility(
+                    DIVIDERS[index],
+                    if (todo == null) View.GONE else View.VISIBLE
+                )
+            }
             if (todo == null) {
-                views.setViewVisibility(rowId, View.GONE)
+                views.setViewVisibility(ROWS[index], View.GONE)
                 continue
             }
-            views.setViewVisibility(rowId, View.VISIBLE)
+            views.setViewVisibility(ROWS[index], View.VISIBLE)
             views.setTextViewText(TASKS[index], todo.title.ifBlank { "未命名事项" })
             views.setTextViewText(TIMES[index], timeLabel(todo, kind.compactTime))
             views.setImageViewResource(
@@ -113,12 +133,32 @@ object WidgetDataHelper {
                 if (todo.done) R.drawable.ic_widget_checked else R.drawable.ic_widget_checkbox
             )
             views.setInt(TASKS[index], "setPaintFlags", if (todo.done) FLAG_STRIKE else Paint.ANTI_ALIAS_FLAG)
+            // 已完成压暗、逾期用警示色：不用点开就能看出哪件已经晚了
+            views.setTextColor(TASKS[index], if (todo.done) textSecondary else textPrimary)
+            views.setTextColor(
+                TIMES[index],
+                when {
+                    todo.done -> textSecondary
+                    todo.isOverdue -> danger
+                    else -> accent
+                }
+            )
 
             // 勾选框：切换完成状态；整行：打开应用
             views.setOnClickPendingIntent(CHECKS[index], toggle(context, todo.id, kind, index))
-            views.setOnClickPendingIntent(rowId, openApp(context, openAdd = false, requestBase = 200 + index))
+            views.setOnClickPendingIntent(ROWS[index], openApp(context, openAdd = false, requestBase = 200 + index))
         }
     }
+
+    /** 头部副标题：「12月12日 星期六」，小尺寸只留日期 */
+    private fun dateLabel(kind: WidgetKind): String {
+        val pattern = if (kind == WidgetKind.SMALL) "M月d日" else "M月d日 EEEE"
+        return runCatching {
+            java.text.SimpleDateFormat(pattern, java.util.Locale.CHINA)
+                .format(java.util.Date())
+        }.getOrDefault("")
+    }
+
 
     private fun timeLabel(todo: Todo, compact: Boolean): String {
         // 打卡 / 长期任务在桌面上只需要最短的一句话：今天打了没、还剩几天

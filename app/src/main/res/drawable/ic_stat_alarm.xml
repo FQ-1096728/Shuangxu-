@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 事项/闹钟提醒的通知小图标：纯白剪影，系统会按通知栏底色自动着色 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:pathData="M12,7.4A6.6,6.6 0 1,0 12,20.6A6.6,6.6 0 1,0 12,7.4Z"
+        android:strokeWidth="1.8"
+        android:strokeColor="#FFFFFFFF"
+        android:fillColor="@android:color/transparent" />
+    <path
+        android:pathData="M12,10.8L12,14.2L14.5,15.6"
+        android:strokeWidth="1.8"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:fillColor="@android:color/transparent" />
+    <path
+        android:pathData="M5.2,4.4L7.8,6.8M18.8,4.4L16.2,6.8"
+        android:strokeWidth="1.8"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeLineCap="round"
+        android:fillColor="@android:color/transparent" />
+</vector>

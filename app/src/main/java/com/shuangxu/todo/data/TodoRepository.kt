@@ -8,6 +8,7 @@ import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import com.shuangxu.todo.island.SuperIslandManager
 import com.shuangxu.todo.reminder.HabitReminderScheduler
+import com.shuangxu.todo.reminder.TaskReminderScheduler
 import com.shuangxu.todo.widget.WidgetRefresh
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -72,6 +73,7 @@ class TodoRepository private constructor(private val context: Context) {
         runCatching { WidgetRefresh.request(context) }
         runCatching { SuperIslandManager.sync(context) }
         runCatching { HabitReminderScheduler.sync(context) }
+        runCatching { TaskReminderScheduler.sync(context) }
     }
 
     fun add(
@@ -89,7 +91,8 @@ class TodoRepository private constructor(private val context: Context) {
         kind: String = Todo.KIND_TASK,
         spanStartDay: Long = 0L,
         spanEndDay: Long = 0L,
-        remindMinuteOfDay: Int = -1
+        remindMinuteOfDay: Int = -1,
+        alarmStyle: String = Todo.ALARM_NOTIFICATION
     ): Todo {
         val todo = Todo(
             title = title.trim(),
@@ -106,7 +109,8 @@ class TodoRepository private constructor(private val context: Context) {
             kind = kind,
             spanStartDay = spanStartDay,
             spanEndDay = spanEndDay,
-            remindMinuteOfDay = if (remindMinuteOfDay in 0..1439) remindMinuteOfDay else null
+            remindMinuteOfDay = if (remindMinuteOfDay in 0..1439) remindMinuteOfDay else null,
+            alarmStyle = if (alarmStyle == Todo.ALARM_CLOCK) Todo.ALARM_CLOCK else Todo.ALARM_NOTIFICATION
         )
         save(listOf(todo) + _todos.value)
         return todo
@@ -154,6 +158,21 @@ class TodoRepository private constructor(private val context: Context) {
     fun checkIn(id: String) {
         save(_todos.value.map {
             if (it.id == id && it.isHabit && !it.isCheckedInToday) it.toggleCheckIn() else it
+        })
+    }
+
+    /**
+     * 明确「已完成」，不做 toggle。
+     * 通知 / 全屏闹钟页上的「完成」用它 —— 那条通知已经表明这条事项还没做完，
+     * 万一被点两次，也不该把状态又翻回去。
+     */
+    fun complete(id: String) {
+        save(_todos.value.map {
+            if (it.id == id && !it.done && !it.isHabit) {
+                it.copy(done = true, doneAt = System.currentTimeMillis())
+            } else {
+                it
+            }
         })
     }
 

@@ -1,15 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- 已完成：实心强调色圆 + 白色对勾，和未完成的细线圆圈形成明确的状态差 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="18dp"
-    android:height="18dp"
+    android:width="20dp"
+    android:height="20dp"
     android:viewportWidth="24"
     android:viewportHeight="24">
     <path
-        android:pathData="M12,2.5A9.5,9.5 0 1,1 12,21.5A9.5,9.5 0 1,1 12,2.5Z"
+        android:pathData="M12,2.2A9.8,9.8 0 1,1 12,21.8A9.8,9.8 0 1,1 12,2.2Z"
         android:fillColor="@color/widget_accent" />
     <path
-        android:pathData="M7.2,12.2L10.4,15.4L17,8.8"
-        android:strokeWidth="2"
+        android:pathData="M6.8,12.3L10.3,15.7L17.2,8.4"
+        android:strokeWidth="2.2"
         android:strokeColor="#FFFFFFFF"
         android:fillColor="@android:color/transparent"
         android:strokeLineCap="round"

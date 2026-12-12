@@ -687,7 +687,8 @@ fun HomeScreen(vm: MainViewModel, addRequests: Int = 0) {
                             kind = draft.kind,
                             spanStartDay = draft.spanStartDay,
                             spanEndDay = draft.spanEndDay,
-                            remindMinuteOfDay = draft.remindMinuteOfDay
+                            remindMinuteOfDay = draft.remindMinuteOfDay,
+                            alarmStyle = draft.alarmStyle
                         )
                     } else {
                         vm.find(draft.id)?.let { current ->
@@ -709,7 +710,8 @@ fun HomeScreen(vm: MainViewModel, addRequests: Int = 0) {
                                     spanEndDay = draft.spanEndDay,
                                     remindMinuteOfDay = if (draft.remindMinuteOfDay >= 0) {
                                         draft.remindMinuteOfDay
-                                    } else null
+                                    } else null,
+                                    alarmStyle = draft.alarmStyle
                                 )
                             )
                         }

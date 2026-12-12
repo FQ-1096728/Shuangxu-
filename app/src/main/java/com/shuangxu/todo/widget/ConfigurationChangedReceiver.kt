@@ -4,6 +4,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import com.shuangxu.todo.reminder.HabitReminderScheduler
+import com.shuangxu.todo.reminder.TaskReminderScheduler
 import com.shuangxu.todo.util.AppLog
 
 /**
@@ -22,8 +23,10 @@ class ConfigurationChangedReceiver : BroadcastReceiver() {
             Intent.ACTION_BOOT_COMPLETED,
             Intent.ACTION_TIME_CHANGED,
             Intent.ACTION_TIMEZONE_CHANGED,
-            Intent.ACTION_MY_PACKAGE_REPLACED ->
+            Intent.ACTION_MY_PACKAGE_REPLACED -> {
                 HabitReminderScheduler.sync(context.applicationContext, force = true)
+                TaskReminderScheduler.sync(context.applicationContext, force = true)
+            }
         }
     }
 }

@@ -22,6 +22,7 @@ import java.util.UUID
  * @param spanEndDay 长期/打卡任务的结束日（当天 0 点），0 表示不设结束
  * @param checkIns 打卡任务已打卡日期，格式 yyyy-MM-dd
  * @param remindMinuteOfDay 打卡任务的每日提醒时间（当天第几分钟 0..1439），null 表示不提醒
+ * @param alarmStyle 提醒方式：notification=普通通知 alarm=系统闹钟；null 为旧数据，按通知处理
  *
  * 注意：kind / checkIns 声明为可空是为了兼容旧版本数据 ——
  * Gson 走 Unsafe 分配对象，JSON 里缺字段时会把引用类型写成 null，
@@ -48,7 +49,8 @@ data class Todo(
     val spanStartDay: Long = 0L,
     val spanEndDay: Long = 0L,
     val checkIns: List<String>? = null,
-    val remindMinuteOfDay: Int? = null
+    val remindMinuteOfDay: Int? = null,
+    val alarmStyle: String? = null
 ) {
     // ------------------------------------------------------------------ 类型
 
@@ -108,6 +110,21 @@ data class Todo(
     val habitRemindMinute: Int get() = remindMinuteOfDay ?: -1
 
     val hasHabitReminder: Boolean get() = isHabit && habitRemindMinute in 0..1439
+
+    // ------------------------------------------------------------------ 提醒方式
+
+    /** 这条事项是否用「系统闹钟」方式响铃（而不是普通通知） */
+    val isSystemAlarm: Boolean get() = alarmStyle == ALARM_CLOCK
+
+    /** 归一化后的提醒方式，旧数据没有该字段时按通知处理 */
+    val alarmStyleOrDefault: String get() = if (isSystemAlarm) ALARM_CLOCK else ALARM_NOTIFICATION
+
+    /**
+     * 这条事项到点后是否真的有提醒。
+     * 打卡任务走自己的「每日提醒」，长期任务没有单点时间，都不进这里的调度。
+     */
+    val hasTimedReminder: Boolean
+        get() = !done && !isHabit && !isLongTerm && reminderMinutes >= 0 && primaryTime > 0L
 
     /** 20:00 形式的提醒时间文案 */
     val habitRemindText: String
@@ -221,5 +238,11 @@ data class Todo(
         const val KIND_TASK = "task"
         const val KIND_LONGTERM = "longterm"
         const val KIND_HABIT = "habit"
+
+        /** 提醒方式：普通通知（默认） */
+        const val ALARM_NOTIFICATION = "notification"
+
+        /** 提醒方式：系统闹钟（精确闹钟 + 闹钟音量响铃 + 全屏） */
+        const val ALARM_CLOCK = "alarm"
     }
 }
