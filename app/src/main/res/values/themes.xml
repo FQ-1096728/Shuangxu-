@@ -8,4 +8,14 @@
         <item name="android:windowLightNavigationBar" tools:targetApi="27">true</item>
         <item name="android:windowContentOverlay">@null</item>
     </style>
+
+    <!-- 全屏响铃页：窗口底色先铺黑，避免从息屏亮起时闪一下白 -->
+    <style name="ShuangxuAlarmTheme" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@android:color/black</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar" tools:targetApi="27">false</item>
+        <item name="android:windowContentOverlay">@null</item>
+    </style>
 </resources>

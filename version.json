@@ -1,10 +1,10 @@
 {
-  "versionCode": 28,
-  "versionName": "v1.1.28",
-  "notes": "今日页新增排序开关：右上角可在「智能排序 / 优先级优先 / 按优先级分组」之间切换。分组模式会分出置顶与高、中、低几段，各带小标题与条数，段内仍按时间先后；选择会记住，下次打开还是这一种。",
-  "apk": "https://github.com/FQ-1096728/Shuangxu-/releases/download/v1.1.28/shuangxu-v1.1.28.apk",
-  "size": 11228141,
-  "sha256": "7fd97233d04d8c3cc3e57f60f61cd5a4cfc9313dcd25d535c30058e1ed869b1d",
-  "publishedAt": "2026-12-07",
+  "versionCode": 29,
+  "versionName": "v1.1.29",
+  "notes": "提醒新增「系统闹钟」方式：新建事项时可选通知或系统闹钟，到点按闹钟音量响铃、锁屏全屏亮起，可完成或稍后 10 分钟；设置页新增「提醒与闹钟」权限引导与试响。桌面小组件改为小米官方风格：大圆角近白卡片、标题+日期+圆形新建按钮、细分割线列表与胶囊进度条。",
+  "apk": "https://github.com/FQ-1096728/Shuangxu-/releases/download/v1.1.29/shuangxu-v1.1.29.apk",
+  "size": 11379325,
+  "sha256": "4e4ecfb677d709cd25a94d2bd136a0ea40ebf33857a5dd7b447845997892f2be",
+  "publishedAt": "2026-12-12",
   "minVersionCode": 0
 }

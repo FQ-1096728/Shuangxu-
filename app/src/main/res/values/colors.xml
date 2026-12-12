@@ -3,12 +3,14 @@
     <color name="window_bg">#F5F3FB</color>
 
     <!-- 小组件资源: values / values-night 同名, 系统切换深色模式时自动生效 -->
-    <color name="widget_surface">#ECFFFFFF</color>
+    <!-- 小米官方小组件是「近乎实心的大圆角卡片 + 发丝描边」，不是渐变玻璃 -->
+    <color name="widget_surface">#F7FFFFFF</color>
+    <color name="widget_stroke">#12000000</color>
     <color name="widget_text_primary">#211E33</color>
     <color name="widget_text_secondary">#706C87</color>
     <color name="widget_accent">#7566E8</color>
-    <color name="widget_divider">#217566E8</color>
-    <color name="widget_check_bg">#147566E8</color>
-    <color name="widget_glow_top">#2E9C8CFF</color>
-    <color name="widget_glow_bottom">#26F0B8FF</color>
+    <color name="widget_divider">#267566E8</color>
+    <color name="widget_track">#147566E8</color>
+    <color name="widget_checkbox_stroke">#7A7566E8</color>
+    <color name="widget_danger">#E46170</color>
 </resources>

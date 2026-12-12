@@ -32,6 +32,9 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Alarm
+import androidx.compose.material.icons.rounded.BatteryAlert
+import androidx.compose.material.icons.rounded.Fullscreen
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.ChevronRight
@@ -77,6 +80,7 @@ import com.shuangxu.todo.ui.components.MiCard
 import com.shuangxu.todo.BuildConfig
 import com.shuangxu.todo.reminder.HabitNotification
 import com.shuangxu.todo.reminder.HabitReminderScheduler
+import com.shuangxu.todo.reminder.TaskReminderScheduler
 import com.shuangxu.todo.ui.theme.LocalReduceMotion
 import com.shuangxu.todo.ui.util.SystemNavMode
 import com.shuangxu.todo.ui.util.rememberSystemNav
@@ -320,7 +324,17 @@ fun SettingsScreen(
             }
         }
 
-        MiGroup(visible = hit("提醒 打卡 通知 闹钟 权限"), index = 3) {
+        MiGroup(visible = hit("提醒 打卡 通知 闹钟 权限 系统 全屏 电池 自启动"), index = 3) {
+            MiSettingRow(
+                icon = Icons.Rounded.Alarm,
+                iconColor = Color(0xFFE74C3C),
+                title = "闹钟与提醒权限",
+                subtitle = if (TaskReminderScheduler.canScheduleExact(context)) {
+                    "已授权 · 系统闹钟会准点响铃"
+                } else {
+                    "未授权 · 闹钟可能晚几分钟（点按去开启）"
+                }
+            ) { remindStatus = openExactAlarmSettings(context) }
             MiSettingRow(
                 icon = Icons.Rounded.Notifications,
                 iconColor = Color(0xFFFF9500),
@@ -335,34 +349,51 @@ fun SettingsScreen(
                     .onFailure { remindStatus = "无法打开通知设置，请到系统设置里手动开启" }
             }
             MiSettingRow(
-                icon = Icons.Rounded.Alarm,
-                iconColor = Color(0xFFE74C3C),
-                title = "精确提醒",
-                subtitle = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
-                    context.getSystemService(android.app.AlarmManager::class.java)?.canScheduleExactAlarms() == true
-                ) "已可用，提醒按设定时间触发" else "未授权，提醒可能延迟几分钟（点按去授权）"
-            ) {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    val intent = android.content.Intent(android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {
-                        data = android.net.Uri.parse("package:${context.packageName}")
-                        addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-                    }
-                    runCatching { context.startActivity(intent) }
-                        .onFailure { remindStatus = "无法打开授权页，请到系统设置 → 应用 → 霜序 → 闹钟与提醒 中开启" }
-                } else {
-                    remindStatus = "当前系统版本无需单独授权"
+                icon = Icons.Rounded.Fullscreen,
+                iconColor = Color(0xFF0A84FF),
+                title = "全屏提醒",
+                subtitle = when {
+                    Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE ->
+                        "当前系统默认允许 · 锁屏时直接全屏响起"
+                    TaskReminderScheduler.canUseFullScreen(context) ->
+                        "已允许 · 锁屏、息屏时也能全屏响铃"
+                    else -> "被限制 · 锁屏只会收到通知（点按去允许）"
                 }
+            ) { remindStatus = openFullScreenSettings(context) }
+            MiSettingRow(
+                icon = Icons.Rounded.BatteryAlert,
+                iconColor = Color(0xFF34C759),
+                title = "电池与自启动",
+                subtitle = "HyperOS 建议把霜序设为「无限制」，否则闹钟可能被清理"
+            ) { remindStatus = openAppDetailSettings(context) }
+            MiSettingRow(
+                icon = Icons.Rounded.PlayArrow,
+                iconColor = Color(0xFF5856D6),
+                title = "试响一次（5 秒后）",
+                subtitle = "走一遍完整链路：权限 → 通知 → 全屏页"
+            ) {
+                val at = TaskReminderScheduler.fireTest(context)
+                remindStatus = "已排一次试响，约 5 秒后（${android.text.format.DateFormat.format("HH:mm:ss", at)}）"
             }
             MiSettingRow(
                 icon = Icons.Rounded.Refresh,
                 iconColor = Color(0xFF0A84FF),
-                title = "立即重排打卡提醒",
-                subtitle = "设置被系统清掉后用这个手动恢复"
+                title = "立即重排全部提醒",
+                subtitle = "系统清理过闹钟后用这个手动恢复"
             ) {
                 HabitReminderScheduler.sync(context, force = true)
-                val count = vm.todos.value.count { it.isHabit }
-                remindStatus = "已重排：${vm.todos.value.count { it.hasHabitReminder }} 个打卡任务带提醒（共 $count 个）"
+                TaskReminderScheduler.sync(context, force = true)
+                val habits = vm.todos.value.count { it.isHabit }
+                val timed = vm.todos.value.count { it.hasTimedReminder }
+                remindStatus = "已重排：$timed 个事项提醒、${vm.todos.value.count { it.hasHabitReminder }} 个打卡提醒（共 $habits 个打卡任务）"
             }
+            Text(
+                text = "系统闹钟提醒 = 准点闹钟 + 闹钟音量响铃 + 全屏页面。三项权限都开好之后，" +
+                    "哪怕手机静音、锁屏、省电模式，也会在设定时间响铃。",
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.miTextSecondary,
+                modifier = Modifier.padding(start = 64.dp, end = 16.dp, top = 2.dp, bottom = 4.dp)
+            )
             if (remindStatus.isNotBlank()) {
                 Text(
                     remindStatus,
@@ -530,6 +561,58 @@ private fun MiGroup(visible: Boolean, index: Int = 0, content: @Composable () ->
         Column(modifier = Modifier.padding(vertical = 4.dp)) {
             content()
         }
+    }
+}
+
+// ---------------------------------------------------------------- 权限引导
+// 三个「跳系统设置」的动作都返回一句话，交给调用方塞进 remindStatus 里显示，
+// 用户点完回来能看到「刚才打开了什么、接下来该做什么」，而不是一脸茫然。
+
+/** 打开「闹钟与提醒」特殊权限页（SCHEDULE_EXACT_ALARM） */
+private fun openExactAlarmSettings(context: android.content.Context): String {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return "当前系统版本无需单独授权"
+    val intent = android.content.Intent(android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM)
+        .apply {
+            data = android.net.Uri.parse("package:${context.packageName}")
+            addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+    return if (runCatching { context.startActivity(intent) }.isSuccess) {
+        "已打开「闹钟与提醒」，允许后回到这里，状态会自动变成已授权"
+    } else {
+        "无法打开授权页，请到 系统设置 → 应用 → 霜序 → 闹钟与提醒 中开启"
+    }
+}
+
+/** 打开「全屏提醒」开关（Android 14 起才存在） */
+private fun openFullScreenSettings(context: android.content.Context): String {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+        return "当前系统版本默认允许全屏提醒，无需设置"
+    }
+    val intent = android.content.Intent(
+        android.provider.Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT
+    ).apply {
+        data = android.net.Uri.parse("package:${context.packageName}")
+        addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    return if (runCatching { context.startActivity(intent) }.isSuccess) {
+        "已打开「全屏提醒」，允许后锁屏也能全屏响起"
+    } else {
+        "无法打开设置页，请到 系统设置 → 应用 → 霜序 → 通知 → 全屏提醒 中允许"
+    }
+}
+
+/** 打开应用详情页：HyperOS 的「省电策略 / 自启动」入口都在这里 */
+private fun openAppDetailSettings(context: android.content.Context): String {
+    val intent = android.content.Intent(
+        android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS
+    ).apply {
+        data = android.net.Uri.parse("package:${context.packageName}")
+        addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    return if (runCatching { context.startActivity(intent) }.isSuccess) {
+        "在「省电策略」里选「无限制」，并允许自启动，闹钟才不会被清理"
+    } else {
+        "无法打开应用详情页，请手动到系统设置里调整省电策略"
     }
 }
 

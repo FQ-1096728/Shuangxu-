@@ -12,6 +12,8 @@ import com.shuangxu.todo.data.TodoRepository
 import com.shuangxu.todo.island.SuperIslandManager
 import com.shuangxu.todo.reminder.HabitNotification
 import com.shuangxu.todo.reminder.HabitReminderScheduler
+import com.shuangxu.todo.reminder.TaskAlarmNotifier
+import com.shuangxu.todo.reminder.TaskReminderScheduler
 import com.shuangxu.todo.util.AppLog
 import com.shuangxu.todo.widget.WidgetRefresh
 
@@ -36,9 +38,11 @@ class ShuangxuApp : Application() {
         AppLog.i("Widget", "启动自检：${WidgetRefresh.describe(this)}")
         WidgetRefresh.updateAll(this, "启动")
         SuperIslandManager.sync(this)
-        // 进程起来时补排一次打卡提醒：闹钟只在系统里存在，重装/被杀/关机后需要重建
+        // 进程起来时补排一次提醒：闹钟只在系统里存在，重装/被杀/关机后需要重建
         HabitReminderScheduler.sync(this)
         HabitNotification.ensureChannel(this)
+        TaskReminderScheduler.sync(this)
+        TaskAlarmNotifier.ensureChannels(this)
     }
 
     /**

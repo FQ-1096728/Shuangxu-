@@ -1,5 +1,7 @@
 package com.shuangxu.todo.ui.screens
 
+import android.app.AlarmManager
+import android.os.Build
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
@@ -43,6 +45,7 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DateRange
 import androidx.compose.material.icons.rounded.EventAvailable
+import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material3.Button
@@ -74,6 +77,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -146,7 +150,9 @@ data class TodoDraft(
     val spanEndDay: Long = 0L,
     val checkIns: List<String> = emptyList(),
     /** 打卡任务的每日提醒时间（当天第几分钟），-1 表示不提醒 */
-    val remindMinuteOfDay: Int = -1
+    val remindMinuteOfDay: Int = -1,
+    /** 提醒方式：通知 / 系统闹钟 */
+    val alarmStyle: String = Todo.ALARM_NOTIFICATION
 )
 
 /** 任务类型选项：单次 / 长期 / 打卡 */
@@ -187,6 +193,12 @@ fun AddTodoDialog(
 ) {
     val colors = LocalShuangxuColors.current
     val radius = LocalCornerRadius.current
+    // 系统闹钟依赖「闹钟与提醒」权限。这里只负责把状态说清楚，授权引导统一放在设置页
+    val context = LocalContext.current
+    val exactAlarmReady = remember {
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
+            context.getSystemService(AlarmManager::class.java)?.canScheduleExactAlarms() == true
+    }
 
     // 带着一条笔记进来就是笔记形态，否则从「事项」开始
     var mode by remember {
@@ -210,6 +222,8 @@ fun AddTodoDialog(
     /** 打卡提醒时间：当天第几分钟，-1 = 不提醒 */
     var habitRemind by remember { mutableStateOf(initial?.habitRemindMinute ?: -1) }
     var showHabitTime by remember { mutableStateOf(false) }
+    /** 提醒方式：通知 / 系统闹钟（只有单次事项用得上） */
+    var alarmStyle by remember { mutableStateOf(initial?.alarmStyleOrDefault ?: Todo.ALARM_NOTIFICATION) }
     var timeSelection by remember {
         mutableStateOf(
             TimeSelection(
@@ -296,7 +310,13 @@ fun AddTodoDialog(
                 spanStartDay = if (kind == Todo.KIND_TASK) 0L else spanStart,
                 spanEndDay = if (kind == Todo.KIND_LONGTERM) spanEnd else 0L,
                 checkIns = initial?.checkInList ?: emptyList(),
-                remindMinuteOfDay = if (kind == Todo.KIND_HABIT) habitRemind else -1
+                remindMinuteOfDay = if (kind == Todo.KIND_HABIT) habitRemind else -1,
+                // 只有「单次事项 + 选了提醒时间」才谈得上系统闹钟，其余的归一到通知
+                alarmStyle = if (single && timeSelection.reminderMinutes >= 0) {
+                    alarmStyle
+                } else {
+                    Todo.ALARM_NOTIFICATION
+                }
             )
         )
     }
@@ -594,10 +614,54 @@ fun AddTodoDialog(
                                 } else {
                                     append(formatChineseTime(timeSelection.dueAt))
                                 }
-                                if (timeSelection.reminderMinutes >= 0) append(" · 准时提醒")
+                                if (timeSelection.reminderMinutes >= 0) {
+                                    append(if (alarmStyle == Todo.ALARM_CLOCK) " · 系统闹钟" else " · 通知提醒")
+                                }
                             },
                             style = MaterialTheme.typography.labelMedium,
                             color = colors.accent
+                        )
+                    }
+
+                    if (timeSelection.primaryTime > 0L) {
+                        Spacer(Modifier.height(18.dp))
+                        SectionLabel("提醒方式")
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            ReminderModeChip(
+                                label = "通知",
+                                icon = Icons.Rounded.Notifications,
+                                selected = alarmStyle != Todo.ALARM_CLOCK,
+                                enabled = timeSelection.reminderMinutes >= 0,
+                                modifier = Modifier.weight(1f)
+                            ) { alarmStyle = Todo.ALARM_NOTIFICATION }
+                            ReminderModeChip(
+                                label = "系统闹钟",
+                                icon = Icons.Rounded.Alarm,
+                                selected = alarmStyle == Todo.ALARM_CLOCK,
+                                enabled = timeSelection.reminderMinutes >= 0,
+                                modifier = Modifier.weight(1f)
+                            ) { alarmStyle = Todo.ALARM_CLOCK }
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        val warning = alarmStyle == Todo.ALARM_CLOCK &&
+                            !exactAlarmReady &&
+                            timeSelection.reminderMinutes >= 0
+                        Text(
+                            text = when {
+                                timeSelection.reminderMinutes < 0 ->
+                                    "还没选提醒时间：在上面「时间」里设一个提醒，这条才会响"
+                                warning ->
+                                    "尚未获得「闹钟与提醒」权限，会先按普通通知响；到 设置 → 提醒与闹钟 里开启"
+                                alarmStyle == Todo.ALARM_CLOCK ->
+                                    "按闹钟音量响铃，锁屏时全屏亮起，点「完成」或「稍后」才停"
+                                else ->
+                                    "到点发一条通知，点开就能处理，不打断你正在做的事"
+                            },
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (warning) colors.danger else colors.textSecondary
                         )
                     }
 
@@ -1287,6 +1351,50 @@ private fun PillButton(
         Icon(icon, contentDescription = null, tint = colors.accent, modifier = Modifier.size(18.dp))
         Spacer(Modifier.width(7.dp))
         Text(text, style = MaterialTheme.typography.bodyMedium, color = colors.accent, maxLines = 1)
+    }
+}
+
+/**
+ * 提醒方式选择：两个等宽胶囊。
+ *
+ * 没有做开关（Switch），是因为「通知 / 闹钟」是并列的两种做法，不是有/没有；
+ * 用开关会让人以为关掉就不提醒了。选了提醒时间之后两项才可点，
+ * 否则先给一句「还没选提醒时间」，比让人点开一个没反应的按钮更省事。
+ */
+@Composable
+private fun ReminderModeChip(
+    label: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    selected: Boolean,
+    enabled: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    val colors = LocalShuangxuColors.current
+    val radius = LocalCornerRadius.current
+    val contentColor = when {
+        !enabled -> colors.textTertiary
+        selected -> Color.White
+        else -> colors.accent
+    }
+    Row(
+        modifier = modifier
+            .height(44.dp)
+            .clip(RoundedCornerShape(radius.coerceAtMost(22.dp)))
+            .background(if (selected && enabled) colors.accent else colors.accentSoft)
+            .clickable(enabled = enabled) { onClick() },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center
+    ) {
+        Icon(icon, contentDescription = null, tint = contentColor, modifier = Modifier.size(17.dp))
+        Spacer(Modifier.width(6.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyMedium,
+            color = contentColor,
+            fontWeight = if (selected && enabled) FontWeight.SemiBold else FontWeight.Normal,
+            maxLines = 1
+        )
     }
 }
 

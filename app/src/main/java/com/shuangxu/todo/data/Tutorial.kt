@@ -20,7 +20,7 @@ data class TutorialStep(
 )
 
 /** 配图类型：用 Compose 现场绘制，不依赖图片资源，深浅色都能自动适配 */
-enum class TutorialArt { Tasks, Detail, Notes, Widget, Update, Prompt, Growth, Sort }
+enum class TutorialArt { Tasks, Detail, Notes, Widget, Update, Prompt, Growth, Sort, Alarm }
 
 object Tutorial {
 
@@ -129,6 +129,18 @@ object Tutorial {
                 "按优先级分组：分出置顶和高 / 中 / 低几段，各带小标题，一眼看清今天由什么构成"
             ),
             art = TutorialArt.Sort
+        ),
+        TutorialStep(
+            id = "system_alarm",
+            since = 29,
+            title = "提醒可以响成系统闹钟",
+            lead = "新建事项时，选好时间与提醒，下面会多出「提醒方式」。选「系统闹钟」，到点就像闹钟一样响。",
+            bullets = listOf(
+                "系统闹钟：按闹钟音量响铃、锁屏和息屏都会全屏亮起，点「完成」或「稍后 10 分钟」才停",
+                "普通通知：只在通知栏出现一条，适合不急的事；两种方式每条事项各自选",
+                "第一次用先去「设置 → 提醒与闹钟」把精确闹钟、通知、全屏三项开好，还能当场试响一次"
+            ),
+            art = TutorialArt.Alarm
         )
     )
 

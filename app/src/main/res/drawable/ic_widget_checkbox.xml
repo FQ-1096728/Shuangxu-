@@ -1,12 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- 未完成：细线圆圈。线宽 1.9 是为了在 17~21dp 的显示尺寸下仍然清晰 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="18dp"
-    android:height="18dp"
+    android:width="20dp"
+    android:height="20dp"
     android:viewportWidth="24"
     android:viewportHeight="24">
     <path
-        android:pathData="M12,2.5A9.5,9.5 0 1,1 12,21.5A9.5,9.5 0 1,1 12,2.5Z"
-        android:strokeWidth="2"
-        android:strokeColor="@color/widget_accent"
+        android:pathData="M12,2.2A9.8,9.8 0 1,1 12,21.8A9.8,9.8 0 1,1 12,2.2Z"
+        android:strokeWidth="1.9"
+        android:strokeColor="@color/widget_checkbox_stroke"
         android:fillColor="@android:color/transparent" />
 </vector>

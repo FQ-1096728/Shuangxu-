@@ -34,10 +34,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         kind: String = Todo.KIND_TASK,
         spanStartDay: Long = 0L,
         spanEndDay: Long = 0L,
-        remindMinuteOfDay: Int = -1
+        remindMinuteOfDay: Int = -1,
+        alarmStyle: String = Todo.ALARM_NOTIFICATION
     ) = todoRepo.add(
         title, note, dueAt, priority, startAt, endAt, allDay,
-        reminderMinutes, repeatRule, tags, pinned, kind, spanStartDay, spanEndDay, remindMinuteOfDay
+        reminderMinutes, repeatRule, tags, pinned, kind, spanStartDay, spanEndDay,
+        remindMinuteOfDay, alarmStyle
     )
 
     fun update(todo: Todo) = todoRepo.update(todo)

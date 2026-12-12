@@ -225,6 +225,7 @@ private fun ArtFrame(art: TutorialArt) {
             TutorialArt.Prompt -> ArtPrompt()
             TutorialArt.Growth -> ArtGrowth()
             TutorialArt.Sort -> ArtSort()
+            TutorialArt.Alarm -> ArtAlarm()
         }
     }
 }
@@ -589,6 +590,47 @@ private fun SortDemoGroup(label: String, count: Int, accent: Color, barFraction:
                 )
             }
         }
+    }
+}
+
+/**
+ * 系统闹钟示意图：一个「正在响」的钟面 + 两种提醒方式的选择。
+ * 只表达「同一件事有两种响法，闹钟那种更硬」，细节留给正文。
+ */
+@Composable
+private fun BoxScope.ArtAlarm() {
+    val colors = LocalShuangxuColors.current
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(11.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(74.dp)
+                .clip(CircleShape)
+                .background(colors.accent.copy(alpha = 0.16f)),
+            contentAlignment = Alignment.Center
+        ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("07:30", fontSize = 17.sp, color = colors.accent, fontWeight = FontWeight.SemiBold)
+                Text("该起了", fontSize = 8.sp, color = colors.accent.copy(alpha = 0.85f))
+            }
+        }
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            PillButton("通知", colors.textTertiary)
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(colors.accent)
+                    .padding(horizontal = 8.dp, vertical = 3.dp)
+            ) {
+                Text("系统闹钟", fontSize = 9.sp, color = Color.White, fontWeight = FontWeight.Medium)
+            }
+        }
+        Text("锁屏、息屏也会全屏亮起", fontSize = 9.sp, color = colors.textTertiary)
     }
 }
 
