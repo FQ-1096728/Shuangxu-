@@ -20,13 +20,13 @@ import com.shuangxu.todo.ui.theme.LocalReduceTransparency
 import com.shuangxu.todo.ui.theme.LocalShuangxuColors
 
 /**
- * 小米官方（HyperOS）风格组件表面：实色大圆角卡片 + 极淡描边 + 轻投影。
+ * Nexio / HyperOS 4 风格组件表面：扁平实色大圆角卡片。
  *
- * 设计原则（v1.2.1 起替代柔光玻璃）：
- * - 卡片、面板、导航胶囊全部使用实色填充：浅色纯白、深色深灰，层次靠底色差与轻投影；
- * - 不做镜面高光、渐变描边、顶部亮线，保持小米系统的干净实色观感；
- * - 「卡片阴影」滑杆（0.6–1.6）只缩放投影深度与描边浓度，不改任何尺寸；
- * - 降低透明度 / 高对比度下自动转为完全不透明与明确描边。
+ * 设计原则（v1.3.0 起，参考 Nexio 课程表的 NexioUI Card）：
+ * - 卡片不描边、不投影，靠「#F4F4F4 页面底 + #FFFFFF 卡片 / #000 底 + #242424 卡片」的明度差分层；
+ * - 普通卡片不使用镜面高光与渐变；
+ * - 高对比度模式补 1.5dp 实线描边，降低透明度模式强制不透明填充；
+ * - 「卡片阴影」滑杆（0.6–1.6）仅在 >1 时给卡片叠一层极轻投影，默认 1 保持 Nexio 的纯扁平观感。
  */
 enum class GlassTier(val elevation: Dp) {
     /** 2dp 级：排序胶囊等小控件 */
@@ -37,7 +37,7 @@ enum class GlassTier(val elevation: Dp) {
     Panel(4.dp),
     /** 4dp 级：顶部通栏（现已改为无边框透明，保留枚举兼容） */
     Thick(4.dp),
-    /** 6dp 级：导航胶囊、添加圆钮、设置页 */
+    /** 6dp 级：导航胶囊、设置页容器 */
     Chrome(6.dp),
     /** 8dp 级：底部弹层 */
     Sheet(8.dp)
@@ -51,7 +51,7 @@ internal fun shadowElevation(base: Dp, scale: Float): Dp =
     (base.value * glassGain(scale)).dp
 
 /**
- * 给任意容器套上小米风格实色表面。
+ * 给任意容器套上 Nexio 扁平实色表面。
  * 通过 Modifier 而不是固定容器，非 Box 结构也能直接复用同一套材质。
  */
 @Composable
@@ -59,7 +59,7 @@ fun Modifier.softGlass(
     shape: Shape,
     tier: GlassTier = GlassTier.Regular,
     glowEnabled: Boolean = true,
-    showBorder: Boolean = true
+    showBorder: Boolean = false
 ): Modifier {
     val colors = LocalShuangxuColors.current
     val reduceTransparency = LocalReduceTransparency.current
@@ -70,7 +70,8 @@ fun Modifier.softGlass(
         GlassTier.Thin, GlassTier.Regular -> colors.glassCard
         GlassTier.Panel -> colors.glassPanel
         GlassTier.Thick -> colors.glassTopBar
-        GlassTier.Chrome -> colors.glassChrome
+        // 容器层（宽屏侧栏等）在 Nexio 里就是普通卡片，不再用页面底色
+        GlassTier.Chrome -> colors.glassCard
         GlassTier.Sheet -> colors.glassSheet
     }
     val solidFill = when {
@@ -80,9 +81,10 @@ fun Modifier.softGlass(
     }
 
     var m = this
-    if (glowEnabled && !highContrast && solidFill.alpha > 0f) {
+    // Nexio 卡片默认纯扁平；只有把「卡片阴影」拉过 100% 才叠一层轻投影
+    if (glowEnabled && !highContrast && scale > 1.001f && solidFill.alpha > 0f) {
         m = m.shadow(
-            elevation = shadowElevation(tier.elevation, scale),
+            elevation = shadowElevation((tier.elevation.value * (scale - 1f)).dp, 1f),
             shape = shape,
             clip = false,
             ambientColor = colors.glassShadow,
@@ -90,13 +92,11 @@ fun Modifier.softGlass(
         )
     }
     m = m.clip(shape).background(solidFill, shape)
-    if (showBorder) {
-        val borderColor = when {
-            highContrast -> if (colors.isDark) Color.White else Color.Black
-            reduceTransparency -> colors.glassBorder
-            else -> colors.glassBorder.copy(
-                alpha = (colors.glassBorder.alpha * glassGain(scale)).coerceIn(0f, 1f)
-            )
+    if (showBorder || highContrast) {
+        val borderColor = if (highContrast) {
+            if (colors.isDark) Color.White else Color.Black
+        } else {
+            colors.glassBorder
         }
         m = m.border(if (highContrast) 1.5.dp else 1.dp, borderColor, shape)
     }
@@ -104,7 +104,7 @@ fun Modifier.softGlass(
 }
 
 /**
- * 小米风格卡片容器：事项卡片、设置分组、日历面板等。
+ * Nexio 风格卡片容器：事项卡片、设置分组、日历面板等。
  * 只替换表面材质，内部布局内容原样放入即可。
  */
 @Composable

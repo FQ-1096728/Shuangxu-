@@ -59,7 +59,7 @@ fun WideNavRail(
             .fillMaxHeight()
             .width(96.dp)
             .padding(start = 10.dp, top = 6.dp, bottom = nav.bottomSpace)
-            .softGlass(shape = RoundedCornerShape(26.dp), tier = GlassTier.Chrome)
+            .softGlass(shape = RoundedCornerShape(20.dp), tier = GlassTier.Regular)
             .padding(vertical = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(2.dp)
@@ -71,7 +71,7 @@ fun WideNavRail(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 8.dp)
-                    .clip(RoundedCornerShape(16.dp))
+                    .clip(RoundedCornerShape(14.dp))
                     .background(if (active) colors.accentSoft else Color.Transparent)
                     .clickable(
                         interactionSource = noRipple,

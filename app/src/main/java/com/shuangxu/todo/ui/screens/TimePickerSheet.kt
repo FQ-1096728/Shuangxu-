@@ -37,7 +37,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
@@ -60,6 +59,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.shuangxu.todo.ui.components.MiCard
+import com.shuangxu.todo.ui.components.NexioSwitch
 import com.shuangxu.todo.ui.theme.LocalCornerRadius
 import com.shuangxu.todo.ui.theme.LocalShuangxuColors
 import com.shuangxu.todo.util.formatChineseTime
@@ -159,7 +159,7 @@ fun TimePickerSheet(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color(0x99070A14))
+                    .background(Color.Black.copy(alpha = if (colors.isDark) 0.6f else 0.3f))
                     .clickable(interactionSource = null, indication = null) { onDismiss() }
             )
 
@@ -555,7 +555,7 @@ private fun RangeTab(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text("全天", style = MaterialTheme.typography.titleMedium, color = colors.textPrimary, modifier = Modifier.weight(1f))
-            Switch(checked = allDay, onCheckedChange = onAllDayChange)
+            NexioSwitch(checked = allDay, onCheckedChange = onAllDayChange)
         }
     }
     if (!allDay) {

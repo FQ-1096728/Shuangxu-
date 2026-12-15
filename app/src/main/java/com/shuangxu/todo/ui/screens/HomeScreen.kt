@@ -929,13 +929,13 @@ private fun HomeTopBar(
         Spacer(Modifier.width(12.dp))
         Box(
             modifier = Modifier
-                .size(44.dp)
+                .size(40.dp)
                 .clip(CircleShape)
                 .background(colors.controlOn)
                 .clickable { onSettings() },
             contentAlignment = Alignment.Center
         ) {
-            Icon(Icons.Rounded.Settings, contentDescription = "设置", tint = colors.textPrimary, modifier = Modifier.size(21.dp))
+            Icon(Icons.Rounded.Settings, contentDescription = "设置", tint = colors.textPrimary, modifier = Modifier.size(20.dp))
         }
     }
 }
@@ -956,7 +956,8 @@ private fun TitleFlipButton(notesMode: Boolean, onClick: () -> Unit) {
         animationSpec = spring(dampingRatio = 1f, stiffness = 1400f),
         label = "title-press"
     )
-    val style = MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.SemiBold)
+    // Nexio 大标题：32sp、Medium 字重，不做超粗黑体
+    val style = MaterialTheme.typography.displaySmall
 
     Row(
         modifier = Modifier

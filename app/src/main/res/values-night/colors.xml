@@ -1,14 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="window_bg">#121119</color>
+    <color name="window_bg">#000000</color>
 
-    <color name="widget_surface">#F21C1C1E</color>
-    <color name="widget_stroke">#1FFFFFFF</color>
-    <color name="widget_text_primary">#F3F1FB</color>
-    <color name="widget_text_secondary">#ABA7C0</color>
-    <color name="widget_accent">#B0A3FF</color>
-    <color name="widget_divider">#26B0A3FF</color>
-    <color name="widget_track">#26B0A3FF</color>
-    <color name="widget_checkbox_stroke">#80B0A3FF</color>
-    <color name="widget_danger">#F0838E</color>
+    <color name="widget_surface">#F2242424</color>
+    <color name="widget_stroke">#14FFFFFF</color>
+    <color name="widget_text_primary">#F2F2F2</color>
+    <color name="widget_text_secondary">#8C8C8C</color>
+    <color name="widget_accent">#277AF7</color>
+    <color name="widget_divider">#1AFFFFFF</color>
+    <color name="widget_track">#26277AF7</color>
+    <color name="widget_checkbox_stroke">#80277AF7</color>
+    <color name="widget_danger">#F12522</color>
 </resources>

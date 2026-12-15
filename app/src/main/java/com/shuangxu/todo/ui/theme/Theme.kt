@@ -34,13 +34,14 @@ fun resolveDarkMode(themeMode: Int): Boolean = when (themeMode) {
     else -> isSystemInDarkTheme()
 }
 
+// NexioUI 字号阶梯（NexioTextStyles）：title1 32 / title2 24 / title3 20 / body 17·14 / footnote
 private val ShuangxuTypography = Typography(
-    displaySmall = TextStyle(fontSize = 32.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.5f).sp),
-    headlineMedium = TextStyle(fontSize = 24.sp, fontWeight = FontWeight.SemiBold),
-    titleLarge = TextStyle(fontSize = 20.sp, fontWeight = FontWeight.SemiBold),
-    titleMedium = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.Medium),
-    bodyLarge = TextStyle(fontSize = 15.sp),
-    bodyMedium = TextStyle(fontSize = 13.sp),
+    displaySmall = TextStyle(fontSize = 32.sp, fontWeight = FontWeight.Medium),
+    headlineMedium = TextStyle(fontSize = 24.sp, fontWeight = FontWeight.Medium),
+    titleLarge = TextStyle(fontSize = 20.sp, fontWeight = FontWeight.Medium),
+    titleMedium = TextStyle(fontSize = 17.sp, fontWeight = FontWeight.Medium),
+    bodyLarge = TextStyle(fontSize = 17.sp),
+    bodyMedium = TextStyle(fontSize = 14.sp),
     labelMedium = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Medium)
 )
 

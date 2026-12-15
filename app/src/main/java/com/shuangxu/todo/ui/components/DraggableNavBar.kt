@@ -98,10 +98,9 @@ fun DraggableNavBar(
     // 用 insets 实测而不是写死 48dp，否则在 24dp 的小屏三键条或手势模式下都会偏。
     val nav = rememberSystemNav()
 
-    val barHeight = 62.dp
-    // 导航胶囊恒定取满圆角 62 / 2 = 31dp（--r-capsule），
-    // 滑块才能以「圆角 31 - 4 = 27dp、四周各内缩 4dp」与胶囊外轮廓同心贴合。
-    val pillRadius = 31.dp
+    // NexioUI BottomBarDefaults：胶囊高 56dp、选中滑块上下各内缩 4dp（高 48、圆角 24）。
+    val barHeight = 56.dp
+    val pillRadius = 28.dp
 
     val items = order
     val selectedIndex = items.indexOf(selected).coerceIn(0, (items.lastIndex).coerceAtLeast(0))
@@ -109,8 +108,8 @@ fun DraggableNavBar(
     Row(
         // 上 12dp 保持原样；下边距 = 系统导航区 + 呼吸间距，导航方式切换后自动生效
         modifier = modifier.padding(
-            start = 10.dp,
-            end = 10.dp,
+            start = 16.dp,
+            end = 16.dp,
             top = 12.dp,
             bottom = nav.bottomSpace
         ),
@@ -125,12 +124,11 @@ fun DraggableNavBar(
         ) {
             BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                 val count = items.size.coerceAtLeast(1)
-                // 滑块与胶囊同心：四周各内缩 4dp（1dp 描边 + 3dp 内边距）。
-                // 高度 62 - 8 = 54dp、圆角 54 / 2 = 27dp，恰好比 31dp 胶囊外轮廓小 4dp，
-                // 沿圆角等距贴合；横向同样从两端各内缩 4dp，每页一格。
+                // Nexio CapsuleSlider：滑块上下各内缩 4dp（56 - 8 = 48dp，圆角 24dp），
+                // 横向同样从两端内缩 4dp，每页一格，与胶囊外轮廓等距贴合。
                 val endInset = 4.dp
-                val slotWidth = ((maxWidth - endInset * 2) / count).coerceAtLeast(48.dp)
-                val pillHeight = 54.dp
+                val slotWidth = ((maxWidth - endInset * 2) / count).coerceAtLeast(44.dp)
+                val pillHeight = 48.dp
                 val pillWidth = slotWidth
                 val pillPad = (slotWidth - pillWidth) / 2
                 val pillTop = (barHeight - pillHeight) / 2
@@ -277,15 +275,15 @@ fun DraggableNavBar(
             }
         }
 
-        Spacer(Modifier.width(8.dp))
+        Spacer(Modifier.width(10.dp))
 
-        // 圆形添加按钮：与胶囊栏组成横向的「！」，按压即缩小并从触点发光
+        // 圆形添加按钮：Nexio 底栏右侧独立 56dp 圆钮，与胶囊同高
         val addInteraction = remember { MutableInteractionSource() }
         AppleGlassSurface(
             modifier = Modifier
-                .size(62.dp)
+                .size(56.dp)
                 .clickable(interactionSource = addInteraction, indication = null) { onAdd() },
-            radius = 31.dp,
+            radius = 28.dp,
             glowEnabled = true,
             interactionSource = addInteraction
         ) {
@@ -293,8 +291,8 @@ fun DraggableNavBar(
                 Icon(
                     imageVector = Icons.Rounded.Add,
                     contentDescription = "添加待办",
-                    tint = if (colors.isDark) Color.White else Color(0xFF1C1C1E),
-                    modifier = Modifier.size(28.dp)
+                    tint = colors.textPrimary,
+                    modifier = Modifier.size(24.dp)
                 )
             }
         }
@@ -322,9 +320,9 @@ private fun NavItem(
         label = "nav-item-press"
     )
 
-    val glyph = if (colors.isDark) Color.White else Color(0xFF1C1C1E)
-    // 未选中态也要维持可读对比度（小字号目标 4.5:1）
-    val glyphAlpha = if (selected) 1f else 0.72f
+    // Nexio 底栏图标统一用 onSurfaceContainer 80% 透明度，选中只靠滑块表达
+    val glyph = colors.textPrimary
+    val glyphAlpha = if (selected) 0.92f else 0.55f
 
     Column(
         modifier = Modifier
@@ -340,7 +338,7 @@ private fun NavItem(
     ) {
         Box(
             modifier = Modifier
-                .size(38.dp)
+                .size(28.dp)
                 .clip(CircleShape),
             contentAlignment = Alignment.Center
         ) {
@@ -348,15 +346,15 @@ private fun NavItem(
                 imageVector = icon,
                 contentDescription = label,
                 tint = glyph.copy(alpha = glyphAlpha),
-                modifier = Modifier.size(20.dp)
+                modifier = Modifier.size(24.dp)
             )
         }
-        Spacer(Modifier.height(2.dp))
+        Spacer(Modifier.height(1.dp))
         Text(
             text = label,
             fontSize = 11.sp,
             lineHeight = 14.sp,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            fontWeight = FontWeight.Medium,
             color = glyph.copy(alpha = glyphAlpha)
         )
     }

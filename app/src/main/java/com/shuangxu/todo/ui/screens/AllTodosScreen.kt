@@ -296,14 +296,13 @@ private fun TagChip(
     onClick: () -> Unit
 ) {
     val colors = LocalShuangxuColors.current
-    val shape = RoundedCornerShape(17.dp)
+    val shape = RoundedCornerShape(12.dp)
     Row(
         modifier = Modifier
             .height(34.dp)
             .clip(shape)
-            .background(if (selected) colors.accent else colors.surfaceStrong)
-            // 未选中时是一块接近背景色的玻璃面，补一圈细描边才看得出边界
-            .then(if (selected) Modifier else Modifier.border(1.dp, colors.divider, shape))
+            // Nexio 筛选胶囊：未选中中性灰、选中实心强调蓝，均不描边
+            .background(if (selected) colors.accent else colors.miCardAlt)
             .clickable { onClick() }
             .padding(horizontal = 13.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -311,7 +310,7 @@ private fun TagChip(
         Text(
             text = text,
             style = MaterialTheme.typography.bodyMedium,
-            color = if (selected) Color.White else colors.textSecondary
+            color = if (selected) Color.White else colors.textPrimary
         )
         if (count > 0) {
             Spacer(Modifier.width(6.dp))
@@ -328,13 +327,12 @@ private fun TagChip(
 @Composable
 private fun GroupToggle(grouped: Boolean, onClick: () -> Unit) {
     val colors = LocalShuangxuColors.current
-    val shape = RoundedCornerShape(17.dp)
+    val shape = RoundedCornerShape(12.dp)
     Row(
         modifier = Modifier
             .height(34.dp)
             .clip(shape)
-            .background(if (grouped) colors.accentSoft else colors.surfaceStrong)
-            .then(if (grouped) Modifier else Modifier.border(1.dp, colors.divider, shape))
+            .background(if (grouped) colors.accent else colors.miCardAlt)
             .clickable { onClick() }
             .padding(horizontal = 11.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -342,15 +340,15 @@ private fun GroupToggle(grouped: Boolean, onClick: () -> Unit) {
         Icon(
             imageVector = if (grouped) Icons.Rounded.ViewAgenda else Icons.AutoMirrored.Rounded.Label,
             contentDescription = null,
-            tint = if (grouped) colors.accent else colors.textSecondary,
+            tint = if (grouped) Color.White else colors.textSecondary,
             modifier = Modifier.size(16.dp)
         )
         Spacer(Modifier.width(5.dp))
         Text(
             text = if (grouped) "分组" else "标签",
             style = MaterialTheme.typography.labelMedium,
-            color = if (grouped) colors.accent else colors.textSecondary,
-            fontWeight = if (grouped) FontWeight.SemiBold else FontWeight.Normal
+            color = if (grouped) Color.White else colors.textSecondary,
+            fontWeight = FontWeight.Medium
         )
     }
 }
