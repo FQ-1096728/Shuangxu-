@@ -67,6 +67,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setThemeMode(mode: Int) = prefRepo.setThemeMode(mode)
 
+    fun setGlassScale(value: Float) = prefRepo.setGlassScale(value)
+
     fun addCustomTag(tag: String) = prefRepo.addCustomTag(tag)
 
     fun setLogRetentionDays(days: Int) = prefRepo.setLogRetentionDays(days)

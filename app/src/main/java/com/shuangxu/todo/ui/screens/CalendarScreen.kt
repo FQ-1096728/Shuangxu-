@@ -384,7 +384,7 @@ private fun CalendarHeader(
         label = "calendarToggle"
     )
 
-    MiCard(modifier = Modifier.fillMaxWidth(), radius = 18.dp, color = colors.miCard) {
+    MiCard(modifier = Modifier.fillMaxWidth(), radius = 20.dp) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically

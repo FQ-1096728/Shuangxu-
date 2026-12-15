@@ -33,6 +33,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Alarm
 import androidx.compose.material.icons.rounded.BatteryAlert
+import androidx.compose.material.icons.rounded.BlurOn
 import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -104,8 +105,10 @@ fun SettingsScreen(
     var search by remember { mutableStateOf("") }
     var showThemeOptions by remember { mutableStateOf(false) }
     var showRadius by remember { mutableStateOf(false) }
+    var showGlass by remember { mutableStateOf(false) }
     var showWidgetPreview by remember { mutableStateOf(false) }
     var radius by remember { mutableStateOf(prefs.cornerRadius.toFloat()) }
+    var glass by remember { mutableStateOf(prefs.glassScaleValue) }
     val context = LocalContext.current
     var logStatus by remember { mutableStateOf("") }
     var navStatus by remember { mutableStateOf("") }
@@ -147,7 +150,7 @@ fun SettingsScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(colors.miBackground)
+            .background(colors.glassChrome)
             .statusBarsPadding()
             .verticalScroll(rememberScrollState())
     ) {
@@ -207,7 +210,7 @@ fun SettingsScreen(
 
         Spacer(Modifier.height(10.dp))
 
-        if (hit("个性化 外观 深色模式 主题 组件圆角 导航")) {
+        if (hit("个性化 外观 深色模式 主题 组件圆角 玻璃 厚度 导航")) {
             Text(
                 "个性化",
                 style = MaterialTheme.typography.titleSmall,
@@ -282,6 +285,51 @@ fun SettingsScreen(
                             onValueChange = { radius = it },
                             onValueChangeFinished = { vm.setCornerRadius(radius.toInt()) },
                             valueRange = 4f..40f
+                        )
+                    }
+                }
+                // 柔光玻璃厚度：只缩放填充 / 描边 / 投影的浓度，不改任何布局尺寸
+                MiSettingRow(
+                    icon = Icons.Rounded.BlurOn,
+                    iconColor = Color(0xFF5E5CE6),
+                    title = "玻璃厚度",
+                    subtitle = "${(glass * 100).toInt()}% · 卡片、导航与弹层的磨砂浓淡"
+                ) { showGlass = !showGlass }
+                AnimatedVisibility(
+                    visible = showGlass,
+                    enter = expandVertically(
+                        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                        expandFrom = Alignment.Top
+                    ) + fadeIn(animationSpec = tween(180)),
+                    exit = shrinkVertically(
+                        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                        shrinkTowards = Alignment.Top
+                    ) + fadeOut(animationSpec = tween(120))
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 18.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            "轻薄",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.miTextSecondary
+                        )
+                        Slider(
+                            value = glass,
+                            onValueChange = { glass = it },
+                            onValueChangeFinished = { vm.setGlassScale(glass) },
+                            valueRange = 0.6f..1.6f,
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(horizontal = 8.dp)
+                        )
+                        Text(
+                            "厚实",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.miTextSecondary
                         )
                     }
                 }

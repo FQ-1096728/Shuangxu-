@@ -15,6 +15,7 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -81,9 +82,11 @@ import com.shuangxu.todo.data.Pages
 import com.shuangxu.todo.viewmodel.UpdateViewModel
 import com.shuangxu.todo.data.Todo
 import com.shuangxu.todo.ui.components.DraggableNavBar
+import com.shuangxu.todo.ui.components.GlassTier
 import com.shuangxu.todo.ui.components.TodoActionMenu
 import com.shuangxu.todo.ui.components.UpdatePromptDialog
 import com.shuangxu.todo.ui.components.WideNavRail
+import com.shuangxu.todo.ui.components.softGlass
 import com.shuangxu.todo.ui.theme.LocalReduceMotion
 import com.shuangxu.todo.ui.theme.LocalShuangxuColors
 import com.shuangxu.todo.ui.theme.ShuangxuColors
@@ -366,41 +369,8 @@ fun HomeScreen(vm: MainViewModel, addRequests: Int = 0) {
                         clip = false
                     }
                 }
-                .drawBehind {
-                // 柔光背景：直接用径向渐变从中心向外衰减到全透明，
-                // 不再用「裁剪圆形 + blur」——那种做法会在图层边界留下一条硬边。
-                val glowA = if (colors.isDark) 0.26f else 0.34f
-                val glowB = if (colors.isDark) 0.20f else 0.28f
-                fun softGlow(color: Color, alpha: Float, center: Offset, radius: Float) {
-                    drawRect(
-                        brush = Brush.radialGradient(
-                            colorStops = arrayOf(
-                                0.0f to color.copy(alpha = alpha),
-                                0.35f to color.copy(alpha = alpha * 0.62f),
-                                0.68f to color.copy(alpha = alpha * 0.22f),
-                                1.0f to Color.Transparent
-                            ),
-                            center = center,
-                            radius = radius
-                        )
-                    )
-                }
-                // 左上
-                softGlow(
-                    color = colors.glowStart,
-                    alpha = glowA,
-                    center = Offset(size.width * 0.05f, size.height * 0.015f),
-                    radius = size.width * 0.95f
-                )
-                // 右下：与左上同一套衰减，收在栏底之下，不再露出一条边
-                softGlow(
-                    color = colors.glowEnd,
-                    alpha = glowB,
-                    center = Offset(size.width * 0.96f, size.height * 1.02f),
-                    radius = size.width * 0.92f
-                )
-            }
-            .then(if (menuTodo != null || promptOn) Modifier.blur(if (promptOn) 18.dp else 14.dp) else Modifier)
+                // 背景是纯色底面：不再铺径向光晕 / 渐变 / 颗粒，玻璃的层次全靠描边、高光与投影
+                .then(if (menuTodo != null || promptOn || showAdd) Modifier.blur(if (promptOn) 18.dp else 14.dp) else Modifier)
     ) {
             Column(modifier = Modifier.fillMaxSize()) {
                 HomeTopBar(
@@ -871,10 +841,9 @@ private fun TodaySortBar(mode: Int, onSelect: (Int) -> Unit) {
         Box {
             Row(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(50))
-                    .background(colors.surfaceGlass)
+                    .softGlass(shape = RoundedCornerShape(999.dp), tier = GlassTier.Thin)
                     .clickable { expanded = true }
-                    .padding(horizontal = 10.dp, vertical = 5.dp),
+                    .padding(horizontal = 12.dp, vertical = 5.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Icon(
@@ -945,9 +914,12 @@ private fun HomeTopBar(
     onSettings: () -> Unit
 ) {
     val colors = LocalShuangxuColors.current
+    // 顶部通栏：Thick 档柔光玻璃（底部 28dp 圆角，顶部贴屏幕边缘保持直角）
+    val shape = RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp)
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .softGlass(shape = shape, tier = GlassTier.Thick)
             .statusBarsPadding()
             .padding(horizontal = 24.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -962,7 +934,18 @@ private fun HomeTopBar(
             modifier = Modifier
                 .size(44.dp)
                 .clip(CircleShape)
-                .background(colors.surfaceStrong)
+                .background(colors.controlOn)
+                .border(
+                    width = 1.dp,
+                    brush = Brush.linearGradient(
+                        listOf(
+                            colors.glassHighlight,
+                            colors.glassBorder,
+                            colors.glassBorder.copy(alpha = colors.glassBorder.alpha * 0.85f)
+                        )
+                    ),
+                    shape = CircleShape
+                )
                 .clickable { onSettings() },
             contentAlignment = Alignment.Center
         ) {
