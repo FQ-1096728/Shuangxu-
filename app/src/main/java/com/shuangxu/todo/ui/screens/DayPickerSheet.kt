@@ -110,7 +110,7 @@ fun DayPickerSheet(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color(0x99070A14))
+                    .background(Color.Black.copy(alpha = if (colors.isDark) 0.6f else 0.3f))
                     .clickable(interactionSource = null, indication = null) { onDismiss() }
             )
 
@@ -246,7 +246,7 @@ fun DayPickerSheet(
                                     modifier = Modifier
                                         .weight(1f)
                                         .height(38.dp)
-                                        .clip(RoundedCornerShape(radius.coerceAtMost(19.dp)))
+                                        .clip(RoundedCornerShape(12.dp))
                                         .background(
                                             if (target == selected) colors.accent else colors.accentSoft
                                         )

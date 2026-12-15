@@ -78,6 +78,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import android.os.Build
 import com.shuangxu.todo.ui.components.MiCard
+import com.shuangxu.todo.ui.components.nexioSliderColors
 import com.shuangxu.todo.BuildConfig
 import com.shuangxu.todo.reminder.HabitNotification
 import com.shuangxu.todo.reminder.HabitReminderScheduler
@@ -105,10 +106,8 @@ fun SettingsScreen(
     var search by remember { mutableStateOf("") }
     var showThemeOptions by remember { mutableStateOf(false) }
     var showRadius by remember { mutableStateOf(false) }
-    var showGlass by remember { mutableStateOf(false) }
     var showWidgetPreview by remember { mutableStateOf(false) }
     var radius by remember { mutableStateOf(prefs.cornerRadius.toFloat()) }
-    var glass by remember { mutableStateOf(prefs.glassScaleValue) }
     val context = LocalContext.current
     var logStatus by remember { mutableStateOf("") }
     var navStatus by remember { mutableStateOf("") }
@@ -172,8 +171,7 @@ fun SettingsScreen(
             Text(
                 "设置",
                 style = MaterialTheme.typography.displaySmall,
-                color = colors.miTextPrimary,
-                fontWeight = FontWeight.Bold
+                color = colors.miTextPrimary
             )
         }
 
@@ -181,8 +179,8 @@ fun SettingsScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 8.dp)
-                .height(48.dp),
-            radius = 24.dp,
+                .height(44.dp),
+            radius = 16.dp,
             color = colors.miSearch
         ) {
             Row(
@@ -210,7 +208,7 @@ fun SettingsScreen(
 
         Spacer(Modifier.height(10.dp))
 
-        if (hit("个性化 外观 深色模式 主题 组件圆角 卡片 阴影 导航")) {
+        if (hit("个性化 外观 深色模式 主题 组件圆角 导航")) {
             Text(
                 "个性化",
                 style = MaterialTheme.typography.titleSmall,
@@ -284,52 +282,8 @@ fun SettingsScreen(
                             value = radius,
                             onValueChange = { radius = it },
                             onValueChangeFinished = { vm.setCornerRadius(radius.toInt()) },
-                            valueRange = 4f..40f
-                        )
-                    }
-                }
-                // 卡片阴影：只缩放投影深度与描边浓度，不改任何布局尺寸
-                MiSettingRow(
-                    icon = Icons.Rounded.BlurOn,
-                    iconColor = Color(0xFF5E5CE6),
-                    title = "卡片阴影",
-                    subtitle = "${(glass * 100).toInt()}% · 卡片、导航与弹层的投影深浅"
-                ) { showGlass = !showGlass }
-                AnimatedVisibility(
-                    visible = showGlass,
-                    enter = expandVertically(
-                        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-                        expandFrom = Alignment.Top
-                    ) + fadeIn(animationSpec = tween(180)),
-                    exit = shrinkVertically(
-                        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-                        shrinkTowards = Alignment.Top
-                    ) + fadeOut(animationSpec = tween(120))
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 18.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            "轻柔",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = colors.miTextSecondary
-                        )
-                        Slider(
-                            value = glass,
-                            onValueChange = { glass = it },
-                            onValueChangeFinished = { vm.setGlassScale(glass) },
-                            valueRange = 0.6f..1.6f,
-                            modifier = Modifier
-                                .weight(1f)
-                                .padding(horizontal = 8.dp)
-                        )
-                        Text(
-                            "明显",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = colors.miTextSecondary
+                            valueRange = 4f..40f,
+                            colors = nexioSliderColors()
                         )
                     }
                 }

@@ -310,7 +310,7 @@ private fun CalendarMonthGrid(
                                 .weight(1f)
                                 .height(46.dp)
                                 .padding(2.dp)
-                                .clip(RoundedCornerShape(radius.coerceAtMost(20.dp)))
+                                .clip(RoundedCornerShape(12.dp))
                                 .background(
                                     when {
                                         isSelected -> colors.accent
@@ -318,20 +318,19 @@ private fun CalendarMonthGrid(
                                         else -> Color.Transparent
                                     }
                                 )
-                                .border(
-                                    1.dp,
-                                    if (isToday) colors.accent else Color.Transparent,
-                                    RoundedCornerShape(radius.coerceAtMost(20.dp))
-                                )
                                 .clickable { onSelectDay(day) },
                             contentAlignment = Alignment.Center
                         ) {
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 Text(
                                     text = day.toString(),
-                                    color = if (isSelected) Color.White else colors.textPrimary,
-                                    fontSize = 13.sp,
-                                    fontWeight = if (isToday || isSelected) FontWeight.Bold else FontWeight.Normal
+                                    color = when {
+                                        isSelected -> Color.White
+                                        isToday -> colors.accent
+                                        else -> colors.textPrimary
+                                    },
+                                    fontSize = 14.sp,
+                                    fontWeight = if (isToday || isSelected) FontWeight.SemiBold else FontWeight.Normal
                                 )
                                 if (hasTodo) {
                                     Spacer(Modifier.height(2.dp))
@@ -384,7 +383,7 @@ private fun CalendarHeader(
         label = "calendarToggle"
     )
 
-    MiCard(modifier = Modifier.fillMaxWidth(), radius = 22.dp) {
+    MiCard(modifier = Modifier.fillMaxWidth(), radius = 20.dp) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically

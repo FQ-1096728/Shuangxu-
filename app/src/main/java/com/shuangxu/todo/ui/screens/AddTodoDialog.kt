@@ -52,7 +52,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -88,6 +87,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.shuangxu.todo.data.Note
 import com.shuangxu.todo.data.Todo
+import com.shuangxu.todo.ui.components.NexioSwitch
 import com.shuangxu.todo.ui.theme.LocalCornerRadius
 import com.shuangxu.todo.ui.theme.LocalReduceMotion
 import com.shuangxu.todo.ui.theme.LocalShuangxuColors
@@ -418,7 +418,7 @@ fun AddTodoDialog(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color(0xB5070A14).copy(alpha = 0.72f * enter))
+                    .background(Color.Black.copy(alpha = (if (colors.isDark) 0.6f else 0.3f) * enter))
                     .clickable(interactionSource = null, indication = null) { onDismiss() }
             )
 
@@ -518,7 +518,7 @@ fun AddTodoDialog(
                             else -> "编辑事项"
                         },
                         style = MaterialTheme.typography.titleMedium,
-                        color = colors.accent
+                        color = colors.textPrimary
                     )
                     Spacer(Modifier.height(8.dp))
                     // 切换控件独占一行：右上角是常驻确认按钮，放同一行会被压住
@@ -561,7 +561,7 @@ fun AddTodoDialog(
                                     .weight(1f)
                                     .padding(horizontal = 3.dp)
                                     .height(42.dp)
-                                    .clip(RoundedCornerShape(radius.coerceAtMost(21.dp)))
+                                    .clip(RoundedCornerShape(12.dp))
                                     .background(if (selected) colors.accentSoft else Color.Transparent)
                                     .clickable { priority = value },
                                 verticalAlignment = Alignment.CenterVertically,
@@ -675,8 +675,8 @@ fun AddTodoDialog(
                                     .weight(1f)
                                     .padding(horizontal = 2.dp)
                                     .height(40.dp)
-                                    .clip(RoundedCornerShape(radius.coerceAtMost(20.dp)))
-                                    .background(if (selected) colors.accentSoft else Color.Transparent)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(if (selected) colors.accent else colors.miCardAlt)
                                     .clickable {
                                         timeSelection = timeSelection.copy(repeatRule = key)
                                     },
@@ -685,7 +685,7 @@ fun AddTodoDialog(
                                 Text(
                                     label,
                                     style = MaterialTheme.typography.bodyMedium,
-                                    color = if (selected) colors.accent else colors.textSecondary,
+                                    color = if (selected) Color.White else colors.textSecondary,
                                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
                                 )
                             }
@@ -716,7 +716,7 @@ fun AddTodoDialog(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(radius))
+                                .clip(RoundedCornerShape(16.dp))
                                 .background(colors.accentSoft)
                                 .padding(horizontal = 14.dp, vertical = 12.dp)
                         ) {
@@ -768,8 +768,8 @@ fun AddTodoDialog(
                                     modifier = Modifier
                                         .weight(1f)
                                         .height(38.dp)
-                                        .clip(RoundedCornerShape(radius.coerceAtMost(19.dp)))
-                                        .background(if (selected) colors.accent else colors.accentSoft)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(if (selected) colors.accent else colors.miCardAlt)
                                         .clickable {
                                             if (spanStart <= 0L) spanStart = startOfDay(System.currentTimeMillis())
                                             spanEnd = addDays(spanStart, offset)
@@ -779,7 +779,7 @@ fun AddTodoDialog(
                                     Text(
                                         label,
                                         style = MaterialTheme.typography.bodyMedium,
-                                        color = if (selected) Color.White else colors.accent
+                                        color = if (selected) Color.White else colors.textSecondary
                                     )
                                 }
                             }
@@ -823,7 +823,7 @@ fun AddTodoDialog(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(radius))
+                                    .clip(RoundedCornerShape(16.dp))
                                     .background(colors.accentSoft)
                                     .padding(horizontal = 14.dp, vertical = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically
@@ -850,7 +850,7 @@ fun AddTodoDialog(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(46.dp)
-                                .clip(RoundedCornerShape(radius))
+                                .clip(RoundedCornerShape(16.dp))
                                 .background(colors.accentSoft)
                                 .clickable { showHabitTime = true }
                                 .padding(horizontal = 14.dp),
@@ -904,15 +904,15 @@ fun AddTodoDialog(
                                     modifier = Modifier
                                         .weight(1f)
                                         .height(36.dp)
-                                        .clip(RoundedCornerShape(radius.coerceAtMost(18.dp)))
-                                        .background(if (active) colors.accent else colors.accentSoft)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(if (active) colors.accent else colors.miCardAlt)
                                         .clickable { habitRemind = minute },
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Text(
                                         label,
                                         style = MaterialTheme.typography.labelMedium,
-                                        color = if (active) Color.White else colors.accent,
+                                        color = if (active) Color.White else colors.textSecondary,
                                         maxLines = 1
                                     )
                                 }
@@ -951,7 +951,7 @@ fun AddTodoDialog(
                         Box(
                             modifier = Modifier
                                 .height(40.dp)
-                                .clip(RoundedCornerShape(radius.coerceAtMost(20.dp)))
+                                .clip(RoundedCornerShape(12.dp))
                                 .clickable { showCustomTag = true }
                                 .padding(horizontal = 14.dp),
                             contentAlignment = Alignment.Center
@@ -974,7 +974,7 @@ fun AddTodoDialog(
                         Icon(Icons.Rounded.PushPin, contentDescription = null, tint = colors.textSecondary, modifier = Modifier.size(20.dp))
                         Spacer(Modifier.width(8.dp))
                         Text("置顶显示", style = MaterialTheme.typography.bodyLarge, color = colors.textPrimary, modifier = Modifier.weight(1f))
-                        Switch(checked = pinned, onCheckedChange = { pinned = it })
+                        NexioSwitch(checked = pinned, onCheckedChange = { pinned = it })
                     }
                     // 底部留白：让最后一项能完整滚到可见区顶端之上
                     Spacer(Modifier.height(28.dp))
@@ -1112,7 +1112,7 @@ fun AddTodoDialog(
                         onValueChange = { customTagInput = it },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(colors.accentSoft, RoundedCornerShape(radius))
+                            .background(colors.accentSoft, RoundedCornerShape(12.dp))
                             .padding(14.dp),
                         textStyle = TextStyle(color = colors.textPrimary, fontSize = 15.sp),
                         cursorBrush = SolidColor(colors.accent),
@@ -1150,8 +1150,8 @@ private fun KindSelector(selected: String, onSelect: (String) -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(radius))
-            .background(colors.accentSoft)
+            .clip(RoundedCornerShape(14.dp))
+            .background(colors.miCardAlt)
             .padding(4.dp)
     ) {
         KINDS.forEach { (key, label, icon) ->
@@ -1160,7 +1160,7 @@ private fun KindSelector(selected: String, onSelect: (String) -> Unit) {
                 modifier = Modifier
                     .weight(1f)
                     .height(40.dp)
-                    .clip(RoundedCornerShape((radius - 4.dp).coerceAtLeast(10.dp)))
+                    .clip(RoundedCornerShape(10.dp))
                     .background(if (active) colors.accent else Color.Transparent)
                     .clickable { onSelect(key) },
                 verticalAlignment = Alignment.CenterVertically,
@@ -1295,8 +1295,8 @@ private fun ModeSwitch(mode: String, onSelect: (String) -> Unit) {
     Row(
         modifier = Modifier
             .height(32.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .background(colors.accentSoft)
+            .clip(RoundedCornerShape(14.dp))
+            .background(colors.miCardAlt)
             .padding(2.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -1341,8 +1341,8 @@ private fun PillButton(
     Row(
         modifier = modifier
             .height(46.dp)
-            .clip(RoundedCornerShape(radius.coerceAtMost(23.dp)))
-            .background(colors.accentSoft)
+            .clip(RoundedCornerShape(16.dp))
+            .background(colors.miCardAlt)
             .clickable { onClick() }
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -1350,7 +1350,7 @@ private fun PillButton(
     ) {
         Icon(icon, contentDescription = null, tint = colors.accent, modifier = Modifier.size(18.dp))
         Spacer(Modifier.width(7.dp))
-        Text(text, style = MaterialTheme.typography.bodyMedium, color = colors.accent, maxLines = 1)
+        Text(text, style = MaterialTheme.typography.bodyMedium, color = colors.textPrimary, maxLines = 1)
     }
 }
 
@@ -1375,13 +1375,19 @@ private fun ReminderModeChip(
     val contentColor = when {
         !enabled -> colors.textTertiary
         selected -> Color.White
-        else -> colors.accent
+        else -> colors.textSecondary
     }
     Row(
         modifier = modifier
             .height(44.dp)
-            .clip(RoundedCornerShape(radius.coerceAtMost(22.dp)))
-            .background(if (selected && enabled) colors.accent else colors.accentSoft)
+            .clip(RoundedCornerShape(14.dp))
+            .background(
+                when {
+                    selected && enabled -> colors.accent
+                    enabled -> colors.miCardAlt
+                    else -> colors.miCardAlt.copy(alpha = 0.5f)
+                }
+            )
             .clickable(enabled = enabled) { onClick() },
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center
@@ -1405,8 +1411,8 @@ private fun SelectionChip(text: String, selected: Boolean, onClick: () -> Unit) 
     Box(
         modifier = Modifier
             .height(40.dp)
-            .clip(RoundedCornerShape(radius.coerceAtMost(20.dp)))
-            .background(if (selected) colors.accent else colors.accentSoft)
+            .clip(RoundedCornerShape(12.dp))
+            .background(if (selected) colors.accent else colors.miCardAlt)
             .clickable { onClick() }
             .padding(horizontal = 16.dp),
         contentAlignment = Alignment.Center
@@ -1414,7 +1420,7 @@ private fun SelectionChip(text: String, selected: Boolean, onClick: () -> Unit) 
         Text(
             text,
             style = MaterialTheme.typography.bodyMedium,
-            color = if (selected) Color.White else colors.textSecondary
+            color = if (selected) Color.White else colors.textPrimary
         )
     }
 }

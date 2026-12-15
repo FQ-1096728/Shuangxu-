@@ -98,9 +98,9 @@ fun NoteScreen(
         ) {
             AppleGlassSurface(
                 modifier = Modifier
-                    .size(62.dp)
+                    .size(56.dp)
                     .clickable(interactionSource = interaction, indication = null) { onAdd() },
-                radius = 31.dp,
+                radius = 28.dp,
                 glowEnabled = true,
                 interactionSource = interaction
             ) {
@@ -108,8 +108,8 @@ fun NoteScreen(
                     Icon(
                         imageVector = Icons.Rounded.Add,
                         contentDescription = "新建笔记",
-                        tint = if (colors.isDark) Color.White else Color(0xFF1C1C1E),
-                        modifier = Modifier.size(28.dp)
+                        tint = colors.textPrimary,
+                        modifier = Modifier.size(24.dp)
                     )
                 }
             }

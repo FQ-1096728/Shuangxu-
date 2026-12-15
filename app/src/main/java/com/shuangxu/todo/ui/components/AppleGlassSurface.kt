@@ -27,12 +27,11 @@ import com.shuangxu.todo.ui.theme.LocalReduceTransparency
 import com.shuangxu.todo.ui.theme.LocalShuangxuColors
 
 /**
- * 功能层表面（导航胶囊、添加圆钮）：小米官方风格实色胶囊。
+ * 功能层表面（导航胶囊、添加圆钮、浮动操作条）：Nexio 风格的半透明中性胶囊。
  *
- * v1.2.1 起改为：
- * - 实色填充：浅色纯白、深色深灰，靠轻投影与淡描边从底面分离；
- * - 不做顶部透镜高光、不做触点发光，按压只保留轻微缩放反馈；
- * - 减弱透明度 / 高对比度下填充完全不透明，并给出明确描边。
+ * - 填充取 NexioUI BottomBar 的 `bottomBarSurfaceColor`：浅 50% #FAFAFA、深 60% #242424；
+ * - 不描边，只保留一层轻投影与按压缩放；
+ * - 降低透明度 / 高对比度下改为完全不透明并补 1.5dp 实线描边。
  *
  * 仅用于导航栏、添加按钮等功能层控件，不用于列表或卡片等内容层。
  */
@@ -61,12 +60,12 @@ fun AppleGlassSurface(
     val source = interactionSource ?: fallbackSource
     val pressed by source.collectIsPressedAsState()
     val pressScale by animateFloatAsState(
-        targetValue = if (pressed) 0.97f else 1f,
+        targetValue = if (pressed) 0.96f else 1f,
         animationSpec = spring(dampingRatio = 1f, stiffness = 1400f),
         label = "nav-press"
     )
 
-    val elevation = if (colors.isDark) 8.dp else 6.dp
+    val elevation = if (colors.isDark) 14.dp else 8.dp
 
     Box(
         modifier = modifier
@@ -91,15 +90,14 @@ fun AppleGlassSurface(
                 .fillMaxSize()
                 .clip(shape)
                 .background(fill, shape)
-                .border(
-                    width = if (highContrast) 1.5.dp else 1.dp,
-                    color = when {
-                        highContrast -> if (colors.isDark) Color.White else Color.Black
-                        else -> colors.glassBorder.copy(
-                            alpha = (colors.glassBorder.alpha * glassGain(scale)).coerceIn(0f, 1f)
+                .then(
+                    if (highContrast) {
+                        Modifier.border(
+                            width = 1.5.dp,
+                            color = if (colors.isDark) Color.White else Color.Black,
+                            shape = shape
                         )
-                    },
-                    shape = shape
+                    } else Modifier
                 )
         ) {
             Box(modifier = Modifier.fillMaxSize(), content = content)

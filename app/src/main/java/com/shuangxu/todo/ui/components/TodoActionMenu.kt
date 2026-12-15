@@ -69,7 +69,7 @@ fun TodoActionMenu(
         label = "menu-alpha"
     )
 
-    val glyph = if (colors.isDark) Color.White else Color(0xFF1C1C1E)
+    val glyph = colors.textPrimary
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -78,7 +78,7 @@ fun TodoActionMenu(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color(0x1F000000))
+                .background(Color.Black.copy(alpha = if (colors.isDark) 0.6f else 0.3f))
                 .clickable(interactionSource = null, indication = null) { onDismiss() },
             contentAlignment = Alignment.Center
         ) {

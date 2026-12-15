@@ -1,10 +1,10 @@
 {
-  "versionCode": 31,
-  "versionName": "v1.2.1",
-  "notes": "组件外观改为小米官方 HyperOS 风格：纯色背景 + 纯白/深灰实色大圆角卡片（20–22dp）、极淡描边与轻投影，去掉渐变描边与镜面高光；顶部通栏改为无边框、与底色融合；底部导航为实色胶囊配淡蓝选中胶囊（与胶囊同心内缩）；「玻璃厚度」改为「卡片阴影」，只调投影深浅。",
-  "apk": "https://github.com/FQ-1096728/Shuangxu-/releases/download/v1.2.1/shuangxu-v1.2.1.apk",
-  "size": 11395709,
-  "sha256": "559619bf6a1263ecfafc378db5ceca47852758ade040775986cebf06327dd364",
+  "versionCode": 32,
+  "versionName": "v1.3.0",
+  "notes": "组件与配色改为 Nexio 课程表（NexioUI / MiUiX）风格：纯色背景（浅 #F4F4F4 / 深 #000000），主色 #3482FF / #277AF7；卡片改为无描边无投影的扁平白/深灰表面（20dp 圆角）；底部导航改为 56dp 胶囊 + 56dp 独立添加圆钮，滑块为淡色同心胶囊；开关改为 48×26dp 蓝色轨道 + 20dp 白色圆球；筛选胶囊、模式切换、时间按钮统一为 12–16dp 圆角实色/浅底胶囊；弹层遮罩改为浅 30% / 深 60%；字号阶梯与设置页、日历、笔记等控件尺寸同步到 Nexio 规范。",
+  "apk": "https://github.com/FQ-1096728/Shuangxu-/releases/download/v1.3.0/shuangxu-v1.3.0.apk",
+  "size": 11379309,
+  "sha256": "9849c550dea3d2427c56ee04fbe2d11c346bfb87fe4f91f6a351bde8f48d971b",
   "publishedAt": "2026-12-15",
   "minVersionCode": 0
 }
