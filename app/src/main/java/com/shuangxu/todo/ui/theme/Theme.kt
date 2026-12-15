@@ -18,8 +18,8 @@ import androidx.compose.ui.unit.sp
 val LocalCornerRadius = compositionLocalOf { 22.dp }
 
 /**
- * 柔光玻璃厚度（0.6–1.6，默认 1）。
- * 只影响玻璃的填充浓度、描边亮度和投影深浅，不改任何布局尺寸。
+ * 卡片阴影强度（0.6–1.6，默认 1）。
+ * 只影响卡片与导航的投影深度、描边浓度，不改任何布局尺寸。
  */
 val LocalGlassScale = compositionLocalOf { 1f }
 

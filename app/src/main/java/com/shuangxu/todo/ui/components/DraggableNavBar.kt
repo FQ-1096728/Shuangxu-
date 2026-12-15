@@ -5,7 +5,6 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -45,9 +44,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -256,34 +252,8 @@ fun DraggableNavBar(
                                 scaleY = lift
                             }
                             .clip(RoundedCornerShape(pillHeight / 2))
-                            .background(
-                                Brush.horizontalGradient(
-                                    listOf(colors.navSliderStart, colors.navSliderEnd)
-                                )
-                            )
-                            .drawBehind {
-                                // 滑块顶缘内高光：半透明强调块自身也有一次柔光反光
-                                drawRect(
-                                    brush = Brush.horizontalGradient(
-                                        listOf(
-                                            Color.Transparent,
-                                            if (colors.isDark) Color(0x33FFFFFF) else Color(0x40FFFFFF),
-                                            Color.Transparent
-                                        )
-                                    ),
-                                    size = Size(size.width, 1.dp.toPx())
-                                )
-                            }
-                            .border(
-                                width = 1.dp,
-                                brush = Brush.verticalGradient(
-                                    listOf(
-                                        colors.navSliderBorder,
-                                        colors.navSliderBorder.copy(alpha = colors.navSliderBorder.alpha * 0.6f)
-                                    )
-                                ),
-                                shape = RoundedCornerShape(pillHeight / 2)
-                            )
+                            // 小米风格选中胶囊：实色淡蓝 / 深蓝灰，不做渐变、不做内高光与描边
+                            .background(colors.navSliderStart)
                     )
 
                     Row(

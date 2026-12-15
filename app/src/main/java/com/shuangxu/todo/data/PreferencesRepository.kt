@@ -46,7 +46,7 @@ data class AppPrefs(
      */
     val todaySortMode: Int? = null,
     /**
-     * 柔光玻璃厚度（0.6–1.6，默认 1）。
+     * 卡片阴影强度（0.6–1.6，默认 1）。
      * 可空同样为了兼容旧数据：Gson 缺字段时读到 null，归一化为 1。
      */
     val glassScale: Float? = null
@@ -54,7 +54,7 @@ data class AppPrefs(
     /** 归一化后的排序方式，越界值一律当智能排序 */
     val todaySort: Int get() = (todaySortMode ?: 0).coerceIn(0, 2)
 
-    /** 归一化后的玻璃厚度：缺失 / 越界都收进 0.6–1.6 */
+    /** 归一化后的卡片阴影强度：缺失 / 越界都收进 0.6–1.6 */
     val glassScaleValue: Float get() = (glassScale ?: 1f).coerceIn(0.6f, 1.6f)
 }
 
@@ -132,7 +132,7 @@ class PreferencesRepository private constructor(private val context: Context) {
         save(_prefs.value.copy(todaySortMode = mode.coerceIn(0, 2)))
     }
 
-    /** 柔光玻璃厚度：0.6–1.6，只改玻璃浓度不改布局 */
+    /** 卡片阴影强度：0.6–1.6，只改投影深度与描边浓度，不改布局 */
     fun setGlassScale(value: Float) {
         save(_prefs.value.copy(glassScale = value.coerceIn(0.6f, 1.6f)))
     }

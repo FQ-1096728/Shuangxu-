@@ -210,7 +210,7 @@ fun SettingsScreen(
 
         Spacer(Modifier.height(10.dp))
 
-        if (hit("个性化 外观 深色模式 主题 组件圆角 玻璃 厚度 导航")) {
+        if (hit("个性化 外观 深色模式 主题 组件圆角 卡片 阴影 导航")) {
             Text(
                 "个性化",
                 style = MaterialTheme.typography.titleSmall,
@@ -288,12 +288,12 @@ fun SettingsScreen(
                         )
                     }
                 }
-                // 柔光玻璃厚度：只缩放填充 / 描边 / 投影的浓度，不改任何布局尺寸
+                // 卡片阴影：只缩放投影深度与描边浓度，不改任何布局尺寸
                 MiSettingRow(
                     icon = Icons.Rounded.BlurOn,
                     iconColor = Color(0xFF5E5CE6),
-                    title = "玻璃厚度",
-                    subtitle = "${(glass * 100).toInt()}% · 卡片、导航与弹层的磨砂浓淡"
+                    title = "卡片阴影",
+                    subtitle = "${(glass * 100).toInt()}% · 卡片、导航与弹层的投影深浅"
                 ) { showGlass = !showGlass }
                 AnimatedVisibility(
                     visible = showGlass,
@@ -313,7 +313,7 @@ fun SettingsScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            "轻薄",
+                            "轻柔",
                             style = MaterialTheme.typography.labelSmall,
                             color = colors.miTextSecondary
                         )
@@ -327,7 +327,7 @@ fun SettingsScreen(
                                 .padding(horizontal = 8.dp)
                         )
                         Text(
-                            "厚实",
+                            "明显",
                             style = MaterialTheme.typography.labelSmall,
                             color = colors.miTextSecondary
                         )
@@ -604,7 +604,7 @@ private fun MiGroup(visible: Boolean, index: Int = 0, content: @Composable () ->
                 alpha = t
                 translationY = (1f - t) * 12.dp.toPx()
             },
-        radius = 18.dp
+        radius = 20.dp
     ) {
         Column(modifier = Modifier.padding(vertical = 4.dp)) {
             content()
