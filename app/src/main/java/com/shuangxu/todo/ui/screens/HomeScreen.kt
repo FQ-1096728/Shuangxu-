@@ -15,7 +15,6 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -914,12 +913,10 @@ private fun HomeTopBar(
     onSettings: () -> Unit
 ) {
     val colors = LocalShuangxuColors.current
-    // 顶部通栏：Thick 档柔光玻璃（底部 28dp 圆角，顶部贴屏幕边缘保持直角）
-    val shape = RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp)
+    // 顶部通栏：小米风格无边框，直接与纯色底面融合，不铺表面、不描边
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .softGlass(shape = shape, tier = GlassTier.Thick)
             .statusBarsPadding()
             .padding(horizontal = 24.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -935,17 +932,6 @@ private fun HomeTopBar(
                 .size(44.dp)
                 .clip(CircleShape)
                 .background(colors.controlOn)
-                .border(
-                    width = 1.dp,
-                    brush = Brush.linearGradient(
-                        listOf(
-                            colors.glassHighlight,
-                            colors.glassBorder,
-                            colors.glassBorder.copy(alpha = colors.glassBorder.alpha * 0.85f)
-                        )
-                    ),
-                    shape = CircleShape
-                )
                 .clickable { onSettings() },
             contentAlignment = Alignment.Center
         ) {

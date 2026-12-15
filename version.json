@@ -1,10 +1,10 @@
 {
-  "versionCode": 30,
-  "versionName": "v1.2.0",
-  "notes": "界面全面升级为柔光玻璃材质：纯色背景，事项卡片、设置分组、日历面板、顶部通栏、底部导航与弹层统一为四档半透明磨砂玻璃，带 1dp 镜面描边、顶部高光与蓝灰投影；底部导航恢复玻璃胶囊，选中滑块改为与胶囊同心、四周各内缩 4dp 的贴合胶囊；设置页新增「玻璃厚度」滑杆，实时调节玻璃浓淡。",
-  "apk": "https://github.com/FQ-1096728/Shuangxu-/releases/download/v1.2.0/shuangxu-v1.2.0.apk",
+  "versionCode": 31,
+  "versionName": "v1.2.1",
+  "notes": "组件外观改为小米官方 HyperOS 风格：纯色背景 + 纯白/深灰实色大圆角卡片（20–22dp）、极淡描边与轻投影，去掉渐变描边与镜面高光；顶部通栏改为无边框、与底色融合；底部导航为实色胶囊配淡蓝选中胶囊（与胶囊同心内缩）；「玻璃厚度」改为「卡片阴影」，只调投影深浅。",
+  "apk": "https://github.com/FQ-1096728/Shuangxu-/releases/download/v1.2.1/shuangxu-v1.2.1.apk",
   "size": 11395709,
-  "sha256": "e17155145ae00749dea7cd66c58ac86ae7d564791eaef9bcf4f6e8306e798190",
+  "sha256": "559619bf6a1263ecfafc378db5ceca47852758ade040775986cebf06327dd364",
   "publishedAt": "2026-12-15",
   "minVersionCode": 0
 }

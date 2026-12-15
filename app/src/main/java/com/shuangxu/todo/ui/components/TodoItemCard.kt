@@ -111,7 +111,7 @@ fun TodoItemCard(
                 if (expanded) Modifier.border(1.dp, colors.accent.copy(alpha = 0.22f), shape)
                 else Modifier
             ),
-        radius = 16.dp
+        radius = 20.dp
     ) {
         Column {
             Row(
