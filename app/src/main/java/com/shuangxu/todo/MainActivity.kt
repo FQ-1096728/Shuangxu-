@@ -53,7 +53,7 @@ class MainActivity : ComponentActivity() {
             // 而不是跟随系统深色模式——应用设成深色、系统是浅色时，
             // 默认的自动判断会留下深色图标压在深色背景上，几乎看不见。
             SideEffect { syncSystemBarIcons(dark) }
-            ShuangxuTheme(themeMode = prefs.themeMode) {
+            ShuangxuTheme(themeMode = prefs.themeMode, glassScale = prefs.glassScaleValue) {
                 CompositionLocalProvider(LocalCornerRadius provides prefs.cornerRadius.dp) {
                     HomeScreen(vm = vm, addRequests = addTick)
                 }

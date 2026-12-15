@@ -59,8 +59,7 @@ fun WideNavRail(
             .fillMaxHeight()
             .width(96.dp)
             .padding(start = 10.dp, top = 6.dp, bottom = nav.bottomSpace)
-            .clip(RoundedCornerShape(26.dp))
-            .background(colors.miCard.copy(alpha = if (colors.isDark) 0.86f else 0.92f))
+            .softGlass(shape = RoundedCornerShape(26.dp), tier = GlassTier.Chrome)
             .padding(vertical = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(2.dp)

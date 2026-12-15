@@ -45,6 +45,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -60,7 +62,6 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.shuangxu.todo.data.Pages
-import com.shuangxu.todo.ui.theme.LocalCornerRadius
 import com.shuangxu.todo.ui.theme.LocalReduceMotion
 import com.shuangxu.todo.ui.theme.LocalShuangxuColors
 import com.shuangxu.todo.ui.util.rememberSystemNav
@@ -96,14 +97,15 @@ fun DraggableNavBar(
     val colors = LocalShuangxuColors.current
     val density = LocalDensity.current
     val haptic = LocalHapticFeedback.current
-    val globalRadius = LocalCornerRadius.current
     val reduceMotion = LocalReduceMotion.current
     // 底部让位跟着系统导航方式走：三键条 48dp 是实心区域，手势条只需留呼吸间距。
     // 用 insets 实测而不是写死 48dp，否则在 24dp 的小屏三键条或手势模式下都会偏。
     val nav = rememberSystemNav()
 
     val barHeight = 62.dp
-    val pillRadius = with(density) { minOf(globalRadius.value, 31f).dp }
+    // 导航胶囊恒定取满圆角 62 / 2 = 31dp（--r-capsule），
+    // 滑块才能以「圆角 31 - 4 = 27dp、四周各内缩 4dp」与胶囊外轮廓同心贴合。
+    val pillRadius = 31.dp
 
     val items = order
     val selectedIndex = items.indexOf(selected).coerceIn(0, (items.lastIndex).coerceAtLeast(0))
@@ -127,12 +129,13 @@ fun DraggableNavBar(
         ) {
             BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                 val count = items.size.coerceAtLeast(1)
-                // 两端内缩：胶囊端部是半径 31dp 的圆弧，强调块上沿距栏顶 3dp，
-                // 必须再往里让 18dp 才不会被弧形边缘切掉（几何上 ≈17.7dp）
-                val endInset = 18.dp
-                val slotWidth = ((maxWidth - endInset * 2) / count).coerceAtLeast(52.dp)
-                val pillHeight = 56.dp
-                val pillWidth = (slotWidth - 4.dp).coerceAtLeast(44.dp)
+                // 滑块与胶囊同心：四周各内缩 4dp（1dp 描边 + 3dp 内边距）。
+                // 高度 62 - 8 = 54dp、圆角 54 / 2 = 27dp，恰好比 31dp 胶囊外轮廓小 4dp，
+                // 沿圆角等距贴合；横向同样从两端各内缩 4dp，每页一格。
+                val endInset = 4.dp
+                val slotWidth = ((maxWidth - endInset * 2) / count).coerceAtLeast(48.dp)
+                val pillHeight = 54.dp
+                val pillWidth = slotWidth
                 val pillPad = (slotWidth - pillWidth) / 2
                 val pillTop = (barHeight - pillHeight) / 2
 
@@ -255,18 +258,28 @@ fun DraggableNavBar(
                             .clip(RoundedCornerShape(pillHeight / 2))
                             .background(
                                 Brush.horizontalGradient(
-                                    listOf(
-                                        if (colors.isDark) Color(0x33FFFFFF) else Color(0x26000000),
-                                        if (colors.isDark) Color(0x1F000000) else Color(0x12000000)
-                                    )
+                                    listOf(colors.navSliderStart, colors.navSliderEnd)
                                 )
                             )
+                            .drawBehind {
+                                // 滑块顶缘内高光：半透明强调块自身也有一次柔光反光
+                                drawRect(
+                                    brush = Brush.horizontalGradient(
+                                        listOf(
+                                            Color.Transparent,
+                                            if (colors.isDark) Color(0x33FFFFFF) else Color(0x40FFFFFF),
+                                            Color.Transparent
+                                        )
+                                    ),
+                                    size = Size(size.width, 1.dp.toPx())
+                                )
+                            }
                             .border(
                                 width = 1.dp,
                                 brush = Brush.verticalGradient(
                                     listOf(
-                                        if (colors.isDark) Color(0x2EFFFFFF) else Color(0x1A000000),
-                                        if (colors.isDark) Color(0x14FFFFFF) else Color(0x0A000000)
+                                        colors.navSliderBorder,
+                                        colors.navSliderBorder.copy(alpha = colors.navSliderBorder.alpha * 0.6f)
                                     )
                                 ),
                                 shape = RoundedCornerShape(pillHeight / 2)

@@ -17,6 +17,12 @@ import androidx.compose.ui.unit.sp
 /** 组件圆角，由设置页滑块控制，全局生效 */
 val LocalCornerRadius = compositionLocalOf { 22.dp }
 
+/**
+ * 柔光玻璃厚度（0.6–1.6，默认 1）。
+ * 只影响玻璃的填充浓度、描边亮度和投影深浅，不改任何布局尺寸。
+ */
+val LocalGlassScale = compositionLocalOf { 1f }
+
 /** 当前液态玻璃配色 */
 val LocalShuangxuColors = compositionLocalOf { LightShuangxuColors }
 
@@ -39,7 +45,7 @@ private val ShuangxuTypography = Typography(
 )
 
 @Composable
-fun ShuangxuTheme(themeMode: Int = 0, content: @Composable () -> Unit) {
+fun ShuangxuTheme(themeMode: Int = 0, glassScale: Float = 1f, content: @Composable () -> Unit) {
     val dark = resolveDarkMode(themeMode)
     val colors = if (dark) DarkShuangxuColors else LightShuangxuColors
 
@@ -70,6 +76,7 @@ fun ShuangxuTheme(themeMode: Int = 0, content: @Composable () -> Unit) {
     val (reduceMotion, reduceTransparency, highContrast) = rememberAccessibilityPrefs()
     CompositionLocalProvider(
         LocalShuangxuColors provides colors,
+        LocalGlassScale provides glassScale.coerceIn(0.6f, 1.6f),
         LocalReduceMotion provides reduceMotion,
         LocalReduceTransparency provides reduceTransparency,
         LocalHighContrast provides highContrast

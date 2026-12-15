@@ -28,6 +28,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.shuangxu.todo.ui.theme.LocalCornerRadius
+import com.shuangxu.todo.ui.theme.LocalGlassScale
 import com.shuangxu.todo.ui.theme.LocalHighContrast
 import com.shuangxu.todo.ui.theme.LocalReduceTransparency
 import com.shuangxu.todo.ui.theme.LocalShuangxuColors
@@ -57,13 +58,15 @@ fun AppleGlassSurface(
     val highContrast = LocalHighContrast.current
     val shape = RoundedCornerShape(radius)
 
-    // 玻璃本身不带色相：浅色近白、深色近黑，颜色由背后内容透出
-    val base = if (colors.isDark) Color(0xFF1C1C1E) else Color(0xFFFAFAFC)
-    val fillAlpha = when {
-        highContrast -> 1f
-        reduceTransparency -> if (colors.isDark) 0.94f else 0.96f
-        colors.isDark -> 0.76f
-        else -> 0.82f
+    // 导航级磨砂玻璃：浅色 58% 白 / 深色 60% 深墨；颜色来自背后，玻璃自身透明中性
+    // 厚度滑杆只改填充浓度与描边亮度（thickened），不改形状与尺寸
+    val scale = LocalGlassScale.current
+    val fill = when {
+        highContrast -> if (colors.isDark) Color(0xFF14161F) else Color.White
+        reduceTransparency -> colors.glassNav.copy(
+            alpha = colors.glassNav.alpha.coerceAtLeast(if (colors.isDark) 0.94f else 0.96f)
+        )
+        else -> colors.glassNav.thickened(scale)
     }
 
     // 按压反馈：pointer-down 即生效，临界阻尼收尾
@@ -92,7 +95,7 @@ fun AppleGlassSurface(
         }
     }
 
-    val shadowColor = if (colors.isDark) Color(0x99000000) else Color(0x24000000)
+    val shadowColor = colors.glassShadow
     val elevation = if (colors.isDark) 18.dp else 12.dp
 
     Box(
@@ -112,7 +115,7 @@ fun AppleGlassSurface(
             Modifier
                 .fillMaxSize()
                 .clip(shape)
-                .background(base.copy(alpha = fillAlpha))
+                .background(fill)
                 .drawBehind {
                     if (glowAlpha > 0f) {
                         drawRect(
@@ -133,11 +136,11 @@ fun AppleGlassSurface(
                             brush = Brush.horizontalGradient(
                                 listOf(
                                     Color.Transparent,
-                                    if (colors.isDark) Color(0x66FFFFFF) else Color(0xD9FFFFFF),
+                                    colors.glassHighlight.thickened(scale),
                                     Color.Transparent
                                 )
                             ),
-                            size = Size(size.width, 2f)
+                            size = Size(size.width, 1.dp.toPx())
                         )
                     }
                 }
@@ -149,9 +152,9 @@ fun AppleGlassSurface(
                     } else {
                         Brush.linearGradient(
                             colors = listOf(
-                                if (colors.isDark) Color(0x80FFFFFF) else Color(0xB3FFFFFF),
-                                if (colors.isDark) Color(0x26FFFFFF) else Color(0x1F000000),
-                                if (colors.isDark) Color(0x59FFFFFF) else Color(0x80FFFFFF)
+                                (if (colors.isDark) Color(0x4DFFFFFF) else Color(0xE6FFFFFF)).thickened(scale),
+                                colors.glassBorder.thickened(scale),
+                                (if (colors.isDark) Color(0x33FFFFFF) else Color(0xB8FFFFFF)).thickened(scale)
                             ),
                             start = Offset.Zero,
                             end = Offset.Infinite

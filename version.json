@@ -1,10 +1,10 @@
 {
-  "versionCode": 29,
-  "versionName": "v1.1.29",
-  "notes": "提醒新增「系统闹钟」方式：新建事项时可选通知或系统闹钟，到点按闹钟音量响铃、锁屏全屏亮起，可完成或稍后 10 分钟；设置页新增「提醒与闹钟」权限引导与试响。桌面小组件改为小米官方风格：大圆角近白卡片、标题+日期+圆形新建按钮、细分割线列表与胶囊进度条。",
-  "apk": "https://github.com/FQ-1096728/Shuangxu-/releases/download/v1.1.29/shuangxu-v1.1.29.apk",
-  "size": 11379325,
-  "sha256": "4e4ecfb677d709cd25a94d2bd136a0ea40ebf33857a5dd7b447845997892f2be",
-  "publishedAt": "2026-12-12",
+  "versionCode": 30,
+  "versionName": "v1.2.0",
+  "notes": "界面全面升级为柔光玻璃材质：纯色背景，事项卡片、设置分组、日历面板、顶部通栏、底部导航与弹层统一为四档半透明磨砂玻璃，带 1dp 镜面描边、顶部高光与蓝灰投影；底部导航恢复玻璃胶囊，选中滑块改为与胶囊同心、四周各内缩 4dp 的贴合胶囊；设置页新增「玻璃厚度」滑杆，实时调节玻璃浓淡。",
+  "apk": "https://github.com/FQ-1096728/Shuangxu-/releases/download/v1.2.0/shuangxu-v1.2.0.apk",
+  "size": 11395709,
+  "sha256": "e17155145ae00749dea7cd66c58ac86ae7d564791eaef9bcf4f6e8306e798190",
+  "publishedAt": "2026-12-15",
   "minVersionCode": 0
 }

@@ -44,10 +44,18 @@ data class AppPrefs(
      * 今日页排序方式：0=智能（时间优先）1=优先级优先 2=按优先级分组。
      * 可空是为了兼容旧数据 —— Gson 走 Unsafe，缺字段时读到 null，正好等于「智能」。
      */
-    val todaySortMode: Int? = null
+    val todaySortMode: Int? = null,
+    /**
+     * 柔光玻璃厚度（0.6–1.6，默认 1）。
+     * 可空同样为了兼容旧数据：Gson 缺字段时读到 null，归一化为 1。
+     */
+    val glassScale: Float? = null
 ) {
     /** 归一化后的排序方式，越界值一律当智能排序 */
     val todaySort: Int get() = (todaySortMode ?: 0).coerceIn(0, 2)
+
+    /** 归一化后的玻璃厚度：缺失 / 越界都收进 0.6–1.6 */
+    val glassScaleValue: Float get() = (glassScale ?: 1f).coerceIn(0.6f, 1.6f)
 }
 
 class PreferencesRepository private constructor(private val context: Context) {
@@ -122,6 +130,11 @@ class PreferencesRepository private constructor(private val context: Context) {
     /** 切换今日页排序方式：0=智能 1=优先级优先 2=按优先级分组 */
     fun setTodaySortMode(mode: Int) {
         save(_prefs.value.copy(todaySortMode = mode.coerceIn(0, 2)))
+    }
+
+    /** 柔光玻璃厚度：0.6–1.6，只改玻璃浓度不改布局 */
+    fun setGlassScale(value: Float) {
+        save(_prefs.value.copy(glassScale = value.coerceIn(0.6f, 1.6f)))
     }
 
     fun addCustomTag(tag: String) {
