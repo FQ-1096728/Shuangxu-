@@ -1,10 +1,10 @@
 {
-  "versionCode": 34,
-  "versionName": "v1.3.2",
-  "notes": "引入 Nexio 同源的 AGSL 运行时着色器与壁纸采样，页面背景改由着色器重新渲染：把系统壁纸采样为 48px 小图，Android 13+ 用 AGSL 做 9 点柔焦采样、深浅色校正后与主题纯色底混合，再叠柔光、轻暗角与细颗粒。柔光玻璃关闭时壁纸仅保留 8%–10% 微着色（近纯色底带壁纸原生色调）；开启后提至 55%–62%，壁纸柔焦铺底、半透明玻璃卡片透出真实壁纸色彩。Android 12 及以下回退为小图拉伸加色罩，读不到壁纸时退回纯色 / 内置光斑。版本号延续 v1.3：v1.3.2。",
-  "apk": "https://github.com/FQ-1096728/Shuangxu-/releases/download/v1.3.2/shuangxu-v1.3.2.apk",
+  "versionCode": 36,
+  "versionName": "v1.3.4",
+  "notes": "事项卡片、设置分组、日历面板、排序胶囊等内容层换回小米官方风格：纯白（深色 #242424）扁平实色卡片，20dp 大圆角，无玻璃渐变、无高光、无描边、无投影。底部导航胶囊保留真实背景模糊玻璃，模糊半径由 20dp 提升到 30dp，玻璃填充与选中滑块更通透，滚动列表从胶囊后方经过时透出的模糊更明显。版本号 v1.3.4。",
+  "apk": "https://github.com/FQ-1096728/Shuangxu-/releases/download/v1.3.4/shuangxu-v1.3.4.apk",
   "size": 11395693,
-  "sha256": "d9511f6549faa254d4c9691b79efdb5dac44c802ff54be48a52748b3b67f74d5",
+  "sha256": "5cd448dffb151d038e3df21b020405e1695796c5f0411ee97cbda5351a38491f",
   "publishedAt": "2026-12-16",
   "minVersionCode": 0
 }

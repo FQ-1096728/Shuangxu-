@@ -59,7 +59,6 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.shuangxu.todo.data.Pages
-import com.shuangxu.todo.ui.theme.LocalGlassEnabled
 import com.shuangxu.todo.ui.theme.LocalReduceMotion
 import com.shuangxu.todo.ui.theme.LocalShuangxuColors
 import com.shuangxu.todo.ui.util.rememberSystemNav
@@ -252,23 +251,15 @@ fun DraggableNavBar(
                                 scaleY = lift
                             }
                             .clip(RoundedCornerShape(pillHeight / 2))
-                            // 关闭时：小米风格选中胶囊（实色淡蓝 / 深蓝灰）；
-                            // 开启柔光玻璃时：换成半透明白色胶囊，与玻璃底栏叠出层次
-                            .then(
-                                if (LocalGlassEnabled.current) {
-                                    Modifier
-                                        .background(
-                                            Color.White.copy(alpha = if (colors.isDark) 0.16f else 0.72f),
-                                            RoundedCornerShape(pillHeight / 2)
-                                        )
-                                        .border(
-                                            1.dp,
-                                            Color.White.copy(alpha = if (colors.isDark) 0.20f else 0.85f),
-                                            RoundedCornerShape(pillHeight / 2)
-                                        )
-                                } else {
-                                    Modifier.background(colors.navSliderStart)
-                                }
+                            // 选中滑块：半透明白色同心胶囊 + 白色描边，叠在模糊玻璃底栏上更有层次
+                            .background(
+                                Color.White.copy(alpha = if (colors.isDark) 0.14f else 0.56f),
+                                RoundedCornerShape(pillHeight / 2)
+                            )
+                            .border(
+                                1.dp,
+                                Color.White.copy(alpha = if (colors.isDark) 0.20f else 0.78f),
+                                RoundedCornerShape(pillHeight / 2)
                             )
                     )
 
