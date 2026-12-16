@@ -1,10 +1,10 @@
 {
-  "versionCode": 37,
-  "versionName": "v1.3.5",
-  "notes": "底部导航与功能层玻璃的模糊再加强：模糊半径 30dp -> 46dp，浅色/深色玻璃渐变填充压到 32%/14%（深 40%/22%），顶部高光降到 28%/10%，选中滑块白色胶囊 38%、描边 70%。列表从导航胶囊后方滚过时，文字与卡片被揉成若隐若现的色团透出来（参考 Nexio 截图），同时保证图标与文字仍清晰。无法模糊的旧系统仍走高不透明度磨砂回退。版本号 v1.3.5。",
-  "apk": "https://github.com/FQ-1096728/Shuangxu-/releases/download/v1.3.5/shuangxu-v1.3.5.apk",
+  "versionCode": 38,
+  "versionName": "v1.3.6",
+  "notes": "修复导航栏背景模糊不生效的问题：之前把 BlurEffect 直接挂在离屏 GraphicsLayer 上，缺少离屏合成策略，部分机型完全不模糊（调半径无变化）。改为 Compose 标准的 Modifier.blur（内部 graphicsLayer.renderEffect + 离屏合成），再把源内容图层按玻璃位置平移绘制，46dp 半径现在真正生效：列表从导航胶囊后方滚过时，文字卡片被揉成若隐若现的色团透出。玻璃填充保持通透（浅 32%/14%，深 40%/22%），旧系统仍走磨砂回退。版本号 v1.3.6。",
+  "apk": "https://github.com/FQ-1096728/Shuangxu-/releases/download/v1.3.6/shuangxu-v1.3.6.apk",
   "size": 11395693,
-  "sha256": "e280106992b2da1f7f2791a09fb45456ae02b42e1fb5ac70d97bcb635379efd5",
+  "sha256": "1ce2f56aae4f1a4cadf0dc4e86c9e3c8bf246b31649c47dc75f50801d2550fe6",
   "publishedAt": "2026-12-16",
   "minVersionCode": 0
 }
