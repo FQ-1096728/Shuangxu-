@@ -36,14 +36,16 @@ import com.shuangxu.todo.ui.theme.LocalShuangxuColors
 /**
  * 功能层玻璃表面（底部导航胶囊、添加圆钮、宽屏侧栏、动作菜单等浮动操作层）。
  *
- * 渲染方式（v1.3.3 起始终开启，不再有开关）：
- * - Android 12+ 且页面提供了 [LocalBackdropState] 时，玻璃背面绘制的是**正下方真实内容的
- *   实时模糊**（[drawBackdropBlur]，见 GlassBackdrop.kt）——列表从导航胶囊后面滚过时，
- *   胶囊里透出模糊的卡片与文字，像截图里的椭圆底栏那样；
- * - 在模糊层上叠半透明竖向填充（浅色白 / 深色深灰）、顶部镜面高光与渐变发丝描边，
- *   再按压缩放与轻投影；
- * - 无法模糊时（API < 31、系统降低透明度、高对比度、没有提供背景源）退回较高不透明度的
- *   磨砂填充，保证文字可读；高对比度额外补 1.5dp 实线描边。
+ * 渲染分三层（v1.3.7 起，层与层严格分离，模糊绝不作用到内容上）：
+ * 1. 背景层：Android 12+ 且页面提供了 [LocalBackdropState] 时，单独用一个子层画
+ *    「正下方真实内容的实时模糊」——列表从导航胶囊后面滚过时，胶囊里透出被揉成色团的
+ *    卡片与文字（[backdropBlur]，见 GlassBackdrop.kt）；
+ * 2. 玻璃叠层：半透明竖向填充（浅色白 / 深色深灰，压得很透让背后色团若隐若现）、
+ *    顶部镜面高光与渐变发丝描边；
+ * 3. 内容层：图标、文字等原样绘制在最上面，保持锐利不被模糊。
+ *
+ * 无法模糊时（API < 31、系统降低透明度、高对比度、没有提供背景源）跳过背景层，
+ * 叠层改用较高不透明度的磨砂填充保证可读；高对比度额外补 1.5dp 实线描边。
  *
  * 仅用于导航栏、添加按钮等功能层控件，不用于列表或卡片等内容层。
  */
@@ -68,21 +70,15 @@ fun AppleGlassSurface(
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
         !reduceTransparency && !highContrast
 
-    val fill = when {
-        highContrast -> if (colors.isDark) Color(0xFF141416) else Color.White
-        reduceTransparency -> colors.glassNav.copy(alpha = 1f)
-        else -> colors.glassNav
-    }
-
-    // 有真实模糊时玻璃填充压到很低，让背后内容模糊成若隐若现的色团（参考 Nexio 底栏）；
+    // 有真实模糊时玻璃填充压得很低，让背后内容模糊成若隐若现的色团（参考 Nexio 底栏）；
     // 无法模糊的回退路径则用较高不透明度保持可读
     val topAlpha = when {
-        blurActive -> if (colors.isDark) 0.40f else 0.32f
+        blurActive -> if (colors.isDark) 0.42f else 0.34f
         colors.isDark -> 0.76f
         else -> 0.68f
     }
     val bottomAlpha = when {
-        blurActive -> if (colors.isDark) 0.22f else 0.14f
+        blurActive -> if (colors.isDark) 0.24f else 0.16f
         colors.isDark -> 0.60f
         else -> 0.50f
     }
@@ -145,28 +141,39 @@ fun AppleGlassSurface(
                     val pos = coords.positionInRoot().toIntOffset()
                     if (glassPos != pos) glassPos = pos
                 }
-                .then(
-                    if (blurActive) {
-                        Modifier.backdropBlur(
+        ) {
+            // 第 1 层：背景模糊。必须单独成层，只模糊源内容，不影响上面的图标与文字
+            if (blurActive) {
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .backdropBlur(
                             state = backdrop!!,
                             glassPos = glassPos,
                             blurRadius = blurRadius
                         )
-                    } else Modifier
                 )
-                .background(glassFill, shape)
-                .background(glassSheen, shape)
-                .border(1.dp, glassBorder, shape)
-                .then(
-                    if (highContrast) {
-                        Modifier.border(
-                            width = 1.5.dp,
-                            color = if (colors.isDark) Color.White else Color.Black,
-                            shape = shape
-                        )
-                    } else Modifier
-                )
-        ) {
+            }
+
+            // 第 2 层：半透明玻璃填充 + 顶部高光 + 发丝描边，叠在模糊背景之上、内容之下
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .background(glassFill, shape)
+                    .background(glassSheen, shape)
+                    .border(1.dp, glassBorder, shape)
+                    .then(
+                        if (highContrast) {
+                            Modifier.border(
+                                width = 1.5.dp,
+                                color = if (colors.isDark) Color.White else Color.Black,
+                                shape = shape
+                            )
+                        } else Modifier
+                    )
+            )
+
+            // 第 3 层：内容（图标、文字、选中胶囊），保持锐利
             Box(modifier = Modifier.fillMaxSize(), content = content)
         }
     }

@@ -1,10 +1,10 @@
 {
-  "versionCode": 38,
-  "versionName": "v1.3.6",
-  "notes": "修复导航栏背景模糊不生效的问题：之前把 BlurEffect 直接挂在离屏 GraphicsLayer 上，缺少离屏合成策略，部分机型完全不模糊（调半径无变化）。改为 Compose 标准的 Modifier.blur（内部 graphicsLayer.renderEffect + 离屏合成），再把源内容图层按玻璃位置平移绘制，46dp 半径现在真正生效：列表从导航胶囊后方滚过时，文字卡片被揉成若隐若现的色团透出。玻璃填充保持通透（浅 32%/14%，深 40%/22%），旧系统仍走磨砂回退。版本号 v1.3.6。",
-  "apk": "https://github.com/FQ-1096728/Shuangxu-/releases/download/v1.3.6/shuangxu-v1.3.6.apk",
+  "versionCode": 39,
+  "versionName": "v1.3.7",
+  "notes": "修复 v1.3.6 导航栏图标与文字消失：Modifier.blur 会把所在节点的全部绘制内容（含图标文字）一起模糊，46dp 半径直接把导航内容糊没了。现在把 AppleGlassSurface 拆成三层：单独的模糊背景层（只绘制并模糊正下方的源内容）+ 半透明玻璃叠层（填充/高光/描边）+ 清晰的内容层（图标/文字/选中胶囊画在最上面）。导航栏内容恢复显示，背后列表被实时模糊成若隐若现的色团。版本号 v1.3.7。",
+  "apk": "https://github.com/FQ-1096728/Shuangxu-/releases/download/v1.3.7/shuangxu-v1.3.7.apk",
   "size": 11395693,
-  "sha256": "1ce2f56aae4f1a4cadf0dc4e86c9e3c8bf246b31649c47dc75f50801d2550fe6",
+  "sha256": "bb4c55cd727a3bbf1ee333b68afdda3d665ace383d447219c567c3132d545e67",
   "publishedAt": "2026-12-16",
   "minVersionCode": 0
 }
