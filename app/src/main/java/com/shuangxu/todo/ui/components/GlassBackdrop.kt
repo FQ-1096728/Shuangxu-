@@ -1,158 +1,124 @@
 package com.shuangxu.todo.ui.components
 
-import android.os.Build
-import androidx.compose.foundation.background
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.BlurEffect
+import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.nativeCanvas
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.layer.GraphicsLayer
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import com.shuangxu.todo.ui.theme.LocalGlassEnabled
-import com.shuangxu.todo.ui.theme.LocalShuangxuColors
-import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 /**
- * 页面背景（引入 Nexio 的壁纸采样 + AGSL 着色器渲染）：
+ * 背景模糊（backdrop blur）通道——HyperOS / iOS 那种「玻璃后面是真的内容」的实现。
  *
- * - 先铺主题纯色底（#F4F4F4 / #000000），保证任何设备都有正确的底色；
- * - 读取系统壁纸并缩成 48px 宽的小图（[WallpaperSampler]），作为着色器的采样源；
- * - Android 13+ 用 AGSL 运行时着色器（[NexioShaderRenderer]）渲染整屏背景：
- *   对壁纸做 9 点柔焦采样、按深浅色校正后与纯色底混合，再叠柔光、暗角与细颗粒；
- * - 柔光玻璃关闭时壁纸参与度只有 8%–10%，观感仍是「近纯色底」，只是带一点壁纸原生的色调；
- *   开启后参与度提到 55%–62%，壁纸以柔焦色彩铺满页面，托住半透明玻璃卡片；
- * - API < 33 着色器不可用时：把采样小图双线性拉伸铺满（本身就是强模糊）+ 叠色罩；
- * - 读不到壁纸（动态壁纸 / 系统限制）且开启柔光玻璃时，退回内置彩色光斑。
+ * 思路和 Haze 一致，只是砍到只剩一层：
+ * 1. 页面内容（列表等）画进一个 [GraphicsLayer]（通过 [backdropSource]），同时照常显示；
+ * 2. 浮在内容之上的玻璃控件（底部导航胶囊、添加圆钮等）在自身范围内把这一层按坐标平移后
+ *    重新绘制，并给绘制结果套上 [BlurEffect] 做实时高斯模糊，再叠玻璃的半透明填充与高光。
+ *
+ * 这样玻璃里透出的就是它正下方真实滚动的内容（被模糊了），而不是壁纸颜色或纯色底：
+ * 内容滚动时列表重绘会递增 [BackdropState.drawCount]，玻璃层读这个计数从而跟着重绘。
+ *
+ * 注意：
+ * - 玻璃控件本身必须放在 [backdropSource] 的兄弟节点上（不能放在源内容里面），
+ *   否则录制源内容时玻璃又去读正在录制的图层，会拿到上一帧甚至重入；
+ * - [BlurEffect] 需要 Android 12（API 31）以上的 RenderEffect，低版本由调用方退回半透明填充；
+ * - 系统「降低透明度 / 高对比度」开启时也不做模糊，保证可读性。
  */
+@Stable
+class BackdropState internal constructor(internal val layer: GraphicsLayer) {
+    /** 源内容每重绘一帧 +1；玻璃层在绘制时读取它，列表滚动时模糊层才会跟着刷新 */
+    internal var drawCount by mutableIntStateOf(0)
+
+    /** 源内容节点在根坐标系中的位置（px），用来把玻璃的屏幕位置换算成图层内偏移 */
+    internal var originInRoot by mutableStateOf(IntOffset.Zero)
+
+    /** 是否已经录制过至少一帧内容；没内容时玻璃只画自身填充，不去绘制空白图层 */
+    internal var hasContent = false
+}
+
+/** 当前页面提供的内容源；玻璃控件通过它拿到被模糊的背景。默认 null＝不做背景模糊 */
+val LocalBackdropState = compositionLocalOf<BackdropState?> { null }
+
 @Composable
-fun Modifier.glassPageBackdrop(base: Color): Modifier {
-    val colors = LocalShuangxuColors.current
-    val glass = LocalGlassEnabled.current
-    val sample = rememberWallpaperSample()
-
-    val amount = when {
-        sample == null -> 0f
-        glass -> if (colors.isDark) 0.55f else 0.62f
-        else -> if (colors.isDark) 0.10f else 0.08f
-    }
-
-    val renderer = remember(sample, base, colors.accent, amount, colors.isDark) {
-        if (sample != null && amount > 0f && Build.VERSION.SDK_INT >= 33) {
-            NexioShaderRenderer(
-                bitmap = sample.bitmap,
-                base = base,
-                accent = colors.accent,
-                amount = amount,
-                dark = colors.isDark
-            ).takeIf { it.available }
-        } else {
-            null
-        }
-    }
-
-    return this
-        .background(base)
-        .drawBehind {
-            if (renderer != null) {
-                renderer.draw(drawContext.canvas.nativeCanvas, size.width, size.height)
-                return@drawBehind
-            }
-            if (sample != null && amount > 0f) {
-                // 旧系统回退：小图直接放大（双线性过滤自带强模糊），再叠一层底色罩
-                drawImage(
-                    image = sample.image,
-                    dstOffset = IntOffset.Zero,
-                    dstSize = IntSize(
-                        size.width.roundToInt().coerceAtLeast(1),
-                        size.height.roundToInt().coerceAtLeast(1)
-                    ),
-                    alpha = amount.coerceIn(0f, 1f),
-                    filterQuality = FilterQuality.Low
-                )
-                if (colors.isDark) {
-                    drawRect(base.copy(alpha = 0.40f))
-                }
-                return@drawBehind
-            }
-            if (glass) drawAmbientBlobs(colors.isDark)
-        }
+fun rememberBackdropState(): BackdropState {
+    val layer = rememberGraphicsLayer()
+    return remember(layer) { BackdropState(layer) }
 }
 
-/** 读壁纸采样：进页面先同步读缓存，IO 线程重新采样；回到前台时刷新（15 秒内不重复读） */
-@Composable
-private fun rememberWallpaperSample(): WallpaperSample? {
-    val context = LocalContext.current
-    var sample by remember { mutableStateOf(WallpaperSampler.peek()) }
-    val scope = rememberCoroutineScope()
-
-    LaunchedEffect(Unit) {
-        sample = WallpaperSampler.get(context)
+/**
+ * 把该节点绘制的内容录进 [state] 作为玻璃的背景源，同时原样显示在屏幕上。
+ * 只应包住「会出现在玻璃后面的内容」，不要把玻璃控件本身包进来。
+ */
+fun Modifier.backdropSource(state: BackdropState): Modifier = this
+    .onGloballyPositioned { coords ->
+        val pos = coords.positionInRoot()
+        val origin = IntOffset(pos.x.roundToInt(), pos.y.roundToInt())
+        if (state.originInRoot != origin) state.originInRoot = origin
     }
-
-    val lifecycleOwner = LocalLifecycleOwner.current
-    DisposableEffect(lifecycleOwner) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) {
-                scope.launch { sample = WallpaperSampler.get(context, force = true) }
-            }
+    .drawWithContent {
+        val w = size.width.roundToInt().coerceAtLeast(1)
+        val h = size.height.roundToInt().coerceAtLeast(1)
+        state.layer.record(this, layoutDirection, IntSize(w, h)) {
+            this@drawWithContent.drawContent()
         }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+        drawLayer(state.layer)
+        state.hasContent = true
+        state.drawCount++
     }
-    return sample
+
+/**
+ * 在玻璃控件的绘制范围内画出「正下方内容的实时模糊」。
+ *
+ * @param layer 玻璃自己持有的离屏层（设置 renderEffect 后绘制即可得到模糊结果）
+ * @param glassPos 玻璃控件在根坐标系中的位置（px）
+ * @param blurRadiusPx 模糊半径（px），越大越像毛玻璃、背后内容越不可辨
+ */
+internal fun DrawScope.drawBackdropBlur(
+    state: BackdropState,
+    layer: GraphicsLayer,
+    glassPos: IntOffset,
+    blurRadiusPx: Float
+) {
+    // 读取重绘计数：源列表滚动重绘后，这里会被重新执行，模糊背景跟着更新
+    @Suppress("UNUSED_VARIABLE")
+    val revision = state.drawCount
+    if (!state.hasContent) return
+
+    val w = size.width.roundToInt().coerceAtLeast(1)
+    val h = size.height.roundToInt().coerceAtLeast(1)
+    val dx = (glassPos.x - state.originInRoot.x).toFloat()
+    val dy = (glassPos.y - state.originInRoot.y).toFloat()
+
+    layer.renderEffect = BlurEffect(
+        radiusX = blurRadiusPx,
+        radiusY = blurRadiusPx,
+        edgeTreatment = TileMode.Clamp
+    )
+    layer.record(this, layoutDirection, IntSize(w, h)) {
+        translate(left = -dx, top = -dy) {
+            drawLayer(state.layer)
+        }
+    }
+    drawLayer(layer)
 }
 
-/** 无壁纸且开启柔光玻璃时的内置光斑兜底（原来的纯色 + 彩斑方案） */
-private fun DrawScope.drawAmbientBlobs(dark: Boolean) {
-    val w = size.width
-    val h = size.height
-    if (w <= 0f || h <= 0f) return
-    val unit = maxOf(w, h)
-
-    fun blob(color: Color, cx: Float, cy: Float, radiusFraction: Float, alpha: Float) {
-        val center = Offset(cx * w, cy * h)
-        val radius = radiusFraction * unit
-        drawCircle(
-            brush = Brush.radialGradient(
-                colorStops = arrayOf(
-                    0f to color.copy(alpha = alpha),
-                    0.45f to color.copy(alpha = alpha * 0.55f),
-                    1f to color.copy(alpha = 0f)
-                ),
-                center = center,
-                radius = radius
-            ),
-            radius = radius,
-            center = center
-        )
-    }
-
-    if (dark) {
-        blob(Color(0xFF2F5FB8), 0.08f, 0.10f, 0.78f, 0.50f)
-        blob(Color(0xFF6B44C4), 0.96f, 0.22f, 0.68f, 0.36f)
-        blob(Color(0xFF1F9E8A), 0.12f, 0.88f, 0.74f, 0.30f)
-        blob(Color(0xFFC0663C), 0.92f, 0.84f, 0.62f, 0.22f)
-    } else {
-        blob(Color(0xFF8FB8FF), 0.06f, 0.08f, 0.82f, 0.62f)
-        blob(Color(0xFFC9A8FF), 0.98f, 0.20f, 0.68f, 0.46f)
-        blob(Color(0xFF9DEBD5), 0.10f, 0.90f, 0.76f, 0.48f)
-        blob(Color(0xFFFFCBA8), 0.94f, 0.84f, 0.64f, 0.42f)
-    }
-}
+/** 玻璃位置换算用：取整的根坐标 */
+internal fun Offset.toIntOffset(): IntOffset =
+    IntOffset(x.roundToInt(), y.roundToInt())

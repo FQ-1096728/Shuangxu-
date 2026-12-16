@@ -50,6 +50,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -82,14 +83,17 @@ import com.shuangxu.todo.viewmodel.UpdateViewModel
 import com.shuangxu.todo.data.Todo
 import com.shuangxu.todo.ui.components.DraggableNavBar
 import com.shuangxu.todo.ui.components.GlassTier
+import com.shuangxu.todo.ui.components.LocalBackdropState
 import com.shuangxu.todo.ui.components.TodoActionMenu
 import com.shuangxu.todo.ui.components.UpdatePromptDialog
 import com.shuangxu.todo.ui.components.WideNavRail
-import com.shuangxu.todo.ui.components.glassPageBackdrop
+import com.shuangxu.todo.ui.components.backdropSource
+import com.shuangxu.todo.ui.components.rememberBackdropState
 import com.shuangxu.todo.ui.components.softGlass
 import com.shuangxu.todo.ui.theme.LocalReduceMotion
 import com.shuangxu.todo.ui.theme.LocalShuangxuColors
 import com.shuangxu.todo.ui.theme.ShuangxuColors
+import com.shuangxu.todo.ui.util.LocalFloatingNavBar
 import com.shuangxu.todo.util.formatFullDate
 import com.shuangxu.todo.viewmodel.MainViewModel
 import com.shuangxu.todo.viewmodel.TutorialViewModel
@@ -340,10 +344,13 @@ fun HomeScreen(vm: MainViewModel, addRequests: Int = 0) {
         showAdd = true
     }
 
+    // 底部浮动导航胶囊的背景模糊源（列表内容录进图层，导航胶囊读取它做实时模糊）
+    val backdrop = rememberBackdropState()
+
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
-            .glassPageBackdrop(colors.background)
+            .background(colors.background)
     ) {
         val widthPx = constraints.maxWidth.toFloat()
         // 720dp 起走宽屏布局：左侧竖排导航 + 右侧内容。手机横屏也能到 700dp 左右，
@@ -400,6 +407,8 @@ fun HomeScreen(vm: MainViewModel, addRequests: Int = 0) {
                     enter = fadeIn(animationSpec = tween(durationMillis = 220)),
                     exit = fadeOut(animationSpec = tween(durationMillis = 160))
                 ) {
+                // 窄屏才有悬浮在列表上的底部导航胶囊：列表底部据此留出胶囊高度
+                CompositionLocalProvider(LocalFloatingNavBar provides !wide) {
                 Row(modifier = Modifier.fillMaxSize()) {
                 if (wide) {
                     WideNavRail(
@@ -410,8 +419,13 @@ fun HomeScreen(vm: MainViewModel, addRequests: Int = 0) {
                         hapticEnabled = prefs.hapticFeedback
                     )
                 }
-                Column(modifier = Modifier.weight(1f)) {
-                Box(modifier = Modifier.weight(1f)) {
+                Box(modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()) {
+                // 背景模糊源：只包住列表内容。底部导航胶囊放在源外面，才能把滚动到它后面的内容模糊出来
+                Box(modifier = Modifier
+                    .fillMaxSize()
+                    .backdropSource(backdrop)) {
                 HorizontalPager(
                     state = pagerState,
                     modifier = Modifier.fillMaxSize()
@@ -469,28 +483,23 @@ fun HomeScreen(vm: MainViewModel, addRequests: Int = 0) {
                         else -> Unit
                     }
                 }
-                    // 滚动边缘渐隐：浮动导航栏覆盖列表时，用渐隐代替 1px 分隔线
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .fillMaxWidth()
-                            .height(24.dp)
-                            .background(
-                                Brush.verticalGradient(
-                                    listOf(Color.Transparent, colors.background)
-                                )
-                            )
-                    )
                 }
 
+                // 浮动导航栏的贴底修饰符要在这里取：进入 CompositionLocalProvider 后就不在 BoxScope 里了
+                val navBarPlacement = Modifier.align(Alignment.BottomCenter)
                 if (!wide) {
-                    DraggableNavBar(
-                        order = prefs.navOrder,
-                        selected = selectedPage,
-                        onSelect = { selectPage(it) },
-                        onAdd = { addNewTodo() },
-                        hapticEnabled = prefs.hapticFeedback
-                    )
+                    // 浮动导航栏：叠在列表上方（不再单独占一行），玻璃里透出正下方内容的实时模糊
+                    CompositionLocalProvider(LocalBackdropState provides backdrop) {
+                        DraggableNavBar(
+                            order = prefs.navOrder,
+                            selected = selectedPage,
+                            onSelect = { selectPage(it) },
+                            onAdd = { addNewTodo() },
+                            hapticEnabled = prefs.hapticFeedback,
+                            modifier = navBarPlacement
+                        )
+                    }
+                }
                 }
                 }
                 }

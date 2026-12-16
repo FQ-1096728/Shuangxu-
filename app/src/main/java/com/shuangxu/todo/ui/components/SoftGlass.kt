@@ -15,20 +15,21 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.shuangxu.todo.ui.theme.LocalCornerRadius
-import com.shuangxu.todo.ui.theme.LocalGlassEnabled
 import com.shuangxu.todo.ui.theme.LocalGlassScale
 import com.shuangxu.todo.ui.theme.LocalHighContrast
 import com.shuangxu.todo.ui.theme.LocalReduceTransparency
 import com.shuangxu.todo.ui.theme.LocalShuangxuColors
 
 /**
- * Nexio / HyperOS 4 风格组件表面：扁平实色大圆角卡片。
+ * HyperOS 4 / Nexio 风格的柔光玻璃表面（v1.3.3 起始终开启，删除了开关）。
  *
- * 设计原则（v1.3.0 起，参考 Nexio 课程表的 NexioUI Card）：
- * - 卡片不描边、不投影，靠「#F4F4F4 页面底 + #FFFFFF 卡片 / #000 底 + #242424 卡片」的明度差分层；
- * - 普通卡片不使用镜面高光与渐变；
- * - 高对比度模式补 1.5dp 实线描边，降低透明度模式强制不透明填充；
- * - 「卡片阴影」滑杆（0.6–1.6）仅在 >1 时给卡片叠一层极轻投影，默认 1 保持 Nexio 的纯扁平观感。
+ * 页面底色是纯色（浅 #F4F4F4 / 深 #000000），卡片等「其他模块」的玻璃靠表面自身层次表达：
+ * - 半透明竖向渐变填充（顶部更亮、底部略带冷调，卡片底下透出页面底色）；
+ * - 顶部镜面高光 + 1dp 渐变发丝描边 + 按档位加深的柔和投影；
+ * - 高对比度 / 降低透明度模式降级为实色表面，保证可读性。
+ *
+ * 真正「模糊背后内容」的背景模糊只用在使用 [AppleGlassSurface] 的浮动功能层上
+ * （底部导航胶囊、添加圆钮等）；卡片位于列表流内、身后只有纯色页面底，不需要也不该做模糊。
  */
 enum class GlassTier(val elevation: Dp) {
     /** 2dp 级：排序胶囊等小控件 */
@@ -37,9 +38,9 @@ enum class GlassTier(val elevation: Dp) {
     Regular(3.dp),
     /** 4dp 级：日历面板、空状态 */
     Panel(4.dp),
-    /** 4dp 级：顶部通栏（现已改为无边框透明，保留枚举兼容） */
+    /** 4dp 级：顶部通栏（保留枚举兼容） */
     Thick(4.dp),
-    /** 6dp 级：导航胶囊、设置页容器 */
+    /** 6dp 级：设置页容器等 */
     Chrome(6.dp),
     /** 8dp 级：底部弹层 */
     Sheet(8.dp)
@@ -53,12 +54,8 @@ internal fun shadowElevation(base: Dp, scale: Float): Dp =
     (base.value * glassGain(scale)).dp
 
 /**
- * 给任意容器套上卡片表面。
- *
- * - 柔光玻璃关闭（默认）：Nexio 纯色扁平表面——不描边、不投影，只靠明度差分层；
- * - 柔光玻璃开启：半透明竖向渐变 + 顶部镜面高光 + 渐变发丝描边 + 柔和投影（磨砂玻璃），
- *   页面底下的彩色光场从半透明表面透出来，形成「壁纸透色」观感。
- * 降低透明度 / 高对比度模式始终降级为实色表面，保证可读性。
+ * 给任意容器套上柔光玻璃表面。
+ * 通过 Modifier 而不是固定容器，非 Box 结构也能直接复用同一套材质。
  */
 @Composable
 fun Modifier.softGlass(
@@ -71,9 +68,8 @@ fun Modifier.softGlass(
     val reduceTransparency = LocalReduceTransparency.current
     val highContrast = LocalHighContrast.current
     val scale = LocalGlassScale.current
-    val glass = LocalGlassEnabled.current
 
-    if (glass && !reduceTransparency && !highContrast) {
+    if (!reduceTransparency && !highContrast) {
         val alpha = when (tier) {
             GlassTier.Thin -> 0.56f
             GlassTier.Regular -> 0.68f
@@ -122,21 +118,19 @@ fun Modifier.softGlass(
         GlassTier.Thin, GlassTier.Regular -> colors.glassCard
         GlassTier.Panel -> colors.glassPanel
         GlassTier.Thick -> colors.glassTopBar
-        // 容器层（宽屏侧栏等）在 Nexio 里就是普通卡片，不再用页面底色
         GlassTier.Chrome -> colors.glassCard
         GlassTier.Sheet -> colors.glassSheet
     }
-    val solidFill = when {
-        highContrast -> if (colors.isDark) Color(0xFF141416) else Color.White
-        reduceTransparency -> fill.copy(alpha = 1f)
-        else -> fill
+    val solidFill = if (highContrast) {
+        if (colors.isDark) Color(0xFF141416) else Color.White
+    } else {
+        fill.copy(alpha = 1f)
     }
 
     var m = this
-    // Nexio 卡片默认纯扁平；只有把「卡片阴影」拉过 100% 才叠一层轻投影
-    if (glowEnabled && !highContrast && scale > 1.001f && solidFill.alpha > 0f) {
+    if (glowEnabled && !highContrast && solidFill.alpha > 0f) {
         m = m.shadow(
-            elevation = shadowElevation((tier.elevation.value * (scale - 1f)).dp, 1f),
+            elevation = shadowElevation(tier.elevation, 1f),
             shape = shape,
             clip = false,
             ambientColor = colors.glassShadow,
@@ -156,7 +150,7 @@ fun Modifier.softGlass(
 }
 
 /**
- * Nexio 风格卡片容器：事项卡片、设置分组、日历面板等。
+ * 柔光玻璃卡片容器：事项卡片、设置分组、日历面板等。
  * 只替换表面材质，内部布局内容原样放入即可。
  */
 @Composable

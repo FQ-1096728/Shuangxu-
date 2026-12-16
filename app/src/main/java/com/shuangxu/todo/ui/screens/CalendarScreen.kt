@@ -59,6 +59,7 @@ import com.shuangxu.todo.ui.components.MiCard
 import com.shuangxu.todo.ui.theme.LocalCornerRadius
 import com.shuangxu.todo.ui.theme.LocalReduceMotion
 import com.shuangxu.todo.ui.theme.LocalShuangxuColors
+import com.shuangxu.todo.ui.util.rememberListBottomInset
 import com.shuangxu.todo.util.startOfDay
 import java.util.Calendar
 
@@ -201,7 +202,7 @@ fun CalendarScreen(
                     onDelete = onDelete,
                     modifier = Modifier.weight(1f).fillMaxHeight(),
                     listState = listState,
-                    contentPadding = PaddingValues(vertical = 8.dp)
+                    contentPadding = PaddingValues(top = 8.dp, bottom = rememberListBottomInset())
                 )
             }
         } else {
@@ -254,8 +255,9 @@ fun CalendarScreen(
                     onDelete = onDelete,
                     modifier = Modifier.weight(1f),
                     listState = listState,
-                    // 外框已经留了 20dp，列表不再重复加，卡片才和别的页面齐平
-                    contentPadding = PaddingValues(horizontal = 0.dp, vertical = 8.dp)
+                    // 外框已经留了 20dp，列表不再重复加，卡片才和别的页面齐平；
+                    // 底部要给悬浮导航胶囊留出空间
+                    contentPadding = PaddingValues(start = 0.dp, end = 0.dp, top = 8.dp, bottom = rememberListBottomInset())
                 )
             }
         }

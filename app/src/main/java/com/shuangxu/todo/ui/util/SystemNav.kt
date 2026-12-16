@@ -5,10 +5,34 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.tappableElement
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+
+/**
+ * 是否显示「悬浮在列表上方」的底部导航胶囊。
+ *
+ * 窄屏待办页为 true：导航栏不再单独占一行，而是叠在滚动内容上（v1.3.3 起玻璃模糊它正下方的内容）；
+ * 宽屏改用左侧导航栏、笔记页没有底部导航，均为 false。
+ */
+val LocalFloatingNavBar = compositionLocalOf { true }
+
+/** 悬浮导航胶囊总高：12dp 上间距 + 56dp 胶囊 */
+val FloatingNavBarHeight: Dp = 68.dp
+
+/**
+ * 列表底部需要留出的空间。
+ *
+ * 窄屏：悬浮胶囊高度（68dp）+ 胶囊与最后一张卡片之间的呼吸间距（8dp）+ 系统导航区；
+ * 宽屏/无底部导航：只让系统导航区 + 原有 8dp 间距。
+ */
+@Composable
+fun rememberListBottomInset(): Dp {
+    val nav = rememberSystemNav()
+    return nav.bottomSpace + if (LocalFloatingNavBar.current) FloatingNavBarHeight + 8.dp else 8.dp
+}
 
 /** 系统导航方式：全面屏手势 / 经典三键 */
 enum class SystemNavMode { Gesture, ThreeButton }

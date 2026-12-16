@@ -49,21 +49,13 @@ data class AppPrefs(
      * 卡片阴影强度（0.6–1.6，默认 1）。
      * 可空同样为了兼容旧数据：Gson 缺字段时读到 null，归一化为 1。
      */
-    val glassScale: Float? = null,
-    /**
-     * 柔光玻璃开关。默认关闭（Nexio 纯色扁平），
-     * 可空为了兼容旧数据：Gson 缺字段读到 null，归一化 false。
-     */
-    val glassEnabled: Boolean? = null
+    val glassScale: Float? = null
 ) {
     /** 归一化后的排序方式，越界值一律当智能排序 */
     val todaySort: Int get() = (todaySortMode ?: 0).coerceIn(0, 2)
 
     /** 归一化后的卡片阴影强度：缺失 / 越界都收进 0.6–1.6 */
     val glassScaleValue: Float get() = (glassScale ?: 1f).coerceIn(0.6f, 1.6f)
-
-    /** 归一化后的柔光玻璃开关：旧数据缺失即关闭 */
-    val glassEnabledValue: Boolean get() = glassEnabled == true
 }
 
 class PreferencesRepository private constructor(private val context: Context) {
@@ -143,11 +135,6 @@ class PreferencesRepository private constructor(private val context: Context) {
     /** 卡片阴影强度：0.6–1.6，只改投影深度与描边浓度，不改布局 */
     fun setGlassScale(value: Float) {
         save(_prefs.value.copy(glassScale = value.coerceIn(0.6f, 1.6f)))
-    }
-
-    /** 柔光玻璃开关：开启后卡片与导航变为半透明玻璃，默认关闭保持 Nexio 扁平 */
-    fun setGlassEnabled(enabled: Boolean) {
-        save(_prefs.value.copy(glassEnabled = enabled))
     }
 
     fun addCustomTag(tag: String) {

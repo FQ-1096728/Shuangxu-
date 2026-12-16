@@ -33,7 +33,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Alarm
 import androidx.compose.material.icons.rounded.BatteryAlert
-import androidx.compose.material.icons.rounded.BlurOn
 import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -77,9 +76,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import android.os.Build
+import com.shuangxu.todo.ui.components.AppleGlassSurface
 import com.shuangxu.todo.ui.components.MiCard
-import com.shuangxu.todo.ui.components.NexioSwitch
-import com.shuangxu.todo.ui.components.glassPageBackdrop
 import com.shuangxu.todo.ui.components.nexioSliderColors
 import com.shuangxu.todo.BuildConfig
 import com.shuangxu.todo.reminder.HabitNotification
@@ -151,7 +149,7 @@ fun SettingsScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .glassPageBackdrop(colors.glassChrome)
+            .background(colors.glassChrome)
             .statusBarsPadding()
             .verticalScroll(rememberScrollState())
     ) {
@@ -177,13 +175,14 @@ fun SettingsScreen(
             )
         }
 
-        MiCard(
+        // 搜索胶囊：与导航栏同款柔光玻璃表面（半透明渐变 + 高光 + 发丝描边 + 轻投影）
+        AppleGlassSurface(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 8.dp)
                 .height(44.dp),
-            radius = 16.dp,
-            color = colors.miSearch
+            radius = 22.dp,
+            glowEnabled = true
         ) {
             Row(
                 modifier = Modifier
@@ -210,7 +209,7 @@ fun SettingsScreen(
 
         Spacer(Modifier.height(10.dp))
 
-        if (hit("个性化 外观 深色模式 主题 组件圆角 导航 柔光玻璃 玻璃 通透")) {
+        if (hit("个性化 外观 深色模式 主题 组件圆角 导航")) {
             Text(
                 "个性化",
                 style = MaterialTheme.typography.titleSmall,
@@ -289,22 +288,6 @@ fun SettingsScreen(
                         )
                     }
                 }
-                MiSettingRow(
-                    icon = Icons.Rounded.BlurOn,
-                    iconColor = Color(0xFF7B61FF),
-                    title = "柔光玻璃",
-                    subtitle = if (prefs.glassEnabledValue) {
-                        "已开启 · 壁纸柔焦透出卡片与导航"
-                    } else {
-                        "已关闭 · 纯色底仅保留壁纸微着色"
-                    },
-                    trailing = {
-                        NexioSwitch(
-                            checked = prefs.glassEnabledValue,
-                            onCheckedChange = { vm.setGlassEnabled(it) }
-                        )
-                    }
-                )
                 MiSettingRow(
                     icon = Icons.Rounded.Swipe,
                     iconColor = Color(0xFF32ADE6),

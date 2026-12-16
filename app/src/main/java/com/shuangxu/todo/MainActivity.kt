@@ -55,8 +55,7 @@ class MainActivity : ComponentActivity() {
             SideEffect { syncSystemBarIcons(dark) }
             ShuangxuTheme(
                 themeMode = prefs.themeMode,
-                glassScale = prefs.glassScaleValue,
-                glassEnabled = prefs.glassEnabledValue
+                glassScale = prefs.glassScaleValue
             ) {
                 CompositionLocalProvider(LocalCornerRadius provides prefs.cornerRadius.dp) {
                     HomeScreen(vm = vm, addRequests = addTick)

@@ -32,6 +32,7 @@ import com.shuangxu.todo.data.Todo
 import com.shuangxu.todo.ui.components.EmptyState
 import com.shuangxu.todo.ui.components.TodoItemCard
 import com.shuangxu.todo.ui.theme.LocalShuangxuColors
+import com.shuangxu.todo.ui.util.rememberListBottomInset
 
 /**
  * 今日页「按优先级分组」模式里的一段。
@@ -66,7 +67,12 @@ fun TodoListScreen(
      * 其余页面不传，就地新建一个即可。
      */
     listState: LazyListState = rememberLazyListState(),
-    contentPadding: PaddingValues = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
+    contentPadding: PaddingValues = PaddingValues(
+        start = 20.dp,
+        end = 20.dp,
+        top = 8.dp,
+        bottom = rememberListBottomInset()
+    ),
     /**
      * 非空时按分组渲染（今日页的「按优先级分组」）。空组会被跳过，
      * 所以传 `sections` 时 [todos] 只用于空态判断之外的地方就不必关心了。

@@ -44,6 +44,7 @@ import com.shuangxu.todo.data.Todo
 import com.shuangxu.todo.ui.components.EmptyState
 import com.shuangxu.todo.ui.components.TodoItemCard
 import com.shuangxu.todo.ui.theme.LocalShuangxuColors
+import com.shuangxu.todo.ui.util.rememberListBottomInset
 
 /** 「全部」页筛选态：空串代表不筛选 */
 private const val FILTER_ALL = ""
@@ -170,7 +171,7 @@ fun AllTodosScreen(
             else -> LazyColumn(
                 state = listState,
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 14.dp),
+                contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 6.dp, bottom = rememberListBottomInset()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 if (grouped) {
