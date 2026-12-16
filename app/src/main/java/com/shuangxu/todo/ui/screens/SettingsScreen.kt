@@ -294,9 +294,9 @@ fun SettingsScreen(
                     iconColor = Color(0xFF7B61FF),
                     title = "柔光玻璃",
                     subtitle = if (prefs.glassEnabledValue) {
-                        "已开启 · 彩色柔光透出卡片与导航"
+                        "已开启 · 壁纸柔焦透出卡片与导航"
                     } else {
-                        "已关闭 · Nexio 纯色扁平表面"
+                        "已关闭 · 纯色底仅保留壁纸微着色"
                     },
                     trailing = {
                         NexioSwitch(

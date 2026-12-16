@@ -64,8 +64,8 @@ fun AppleGlassSurface(
 
     val glassFill = Brush.verticalGradient(
         listOf(
-            (if (colors.isDark) Color(0xFF3A3A3E) else Color(0xFFFDFEFF)).copy(alpha = if (colors.isDark) 0.78f else 0.80f),
-            (if (colors.isDark) Color(0xFF202024) else Color(0xFFEDF3FF)).copy(alpha = if (colors.isDark) 0.62f else 0.58f)
+            (if (colors.isDark) Color(0xFF3A3A3E) else Color(0xFFFDFEFF)).copy(alpha = if (colors.isDark) 0.72f else 0.74f),
+            (if (colors.isDark) Color(0xFF202024) else Color(0xFFEDF3FF)).copy(alpha = if (colors.isDark) 0.58f else 0.50f)
         )
     )
     val glassSheen = Brush.verticalGradient(

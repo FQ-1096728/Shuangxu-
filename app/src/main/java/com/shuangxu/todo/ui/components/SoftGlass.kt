@@ -75,12 +75,12 @@ fun Modifier.softGlass(
 
     if (glass && !reduceTransparency && !highContrast) {
         val alpha = when (tier) {
-            GlassTier.Thin -> 0.62f
-            GlassTier.Regular -> 0.72f
-            GlassTier.Panel -> 0.76f
-            GlassTier.Thick -> 0.72f
-            GlassTier.Chrome -> 0.66f
-            GlassTier.Sheet -> 0.86f
+            GlassTier.Thin -> 0.56f
+            GlassTier.Regular -> 0.68f
+            GlassTier.Panel -> 0.72f
+            GlassTier.Thick -> 0.68f
+            GlassTier.Chrome -> 0.62f
+            GlassTier.Sheet -> 0.84f
         }
         val top = if (colors.isDark) Color(0xFF3C3C40) else Color(0xFFFDFEFF)
         val bottom = if (colors.isDark) Color(0xFF202024) else Color(0xFFEEF4FF)
