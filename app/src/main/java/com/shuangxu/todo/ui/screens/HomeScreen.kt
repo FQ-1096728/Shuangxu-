@@ -85,6 +85,7 @@ import com.shuangxu.todo.ui.components.GlassTier
 import com.shuangxu.todo.ui.components.TodoActionMenu
 import com.shuangxu.todo.ui.components.UpdatePromptDialog
 import com.shuangxu.todo.ui.components.WideNavRail
+import com.shuangxu.todo.ui.components.glassPageBackdrop
 import com.shuangxu.todo.ui.components.softGlass
 import com.shuangxu.todo.ui.theme.LocalReduceMotion
 import com.shuangxu.todo.ui.theme.LocalShuangxuColors
@@ -342,7 +343,7 @@ fun HomeScreen(vm: MainViewModel, addRequests: Int = 0) {
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
-            .background(colors.background)
+            .glassPageBackdrop(colors.background)
     ) {
         val widthPx = constraints.maxWidth.toFloat()
         // 720dp 起走宽屏布局：左侧竖排导航 + 右侧内容。手机横屏也能到 700dp 左右，

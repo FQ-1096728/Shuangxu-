@@ -26,6 +26,13 @@ val LocalGlassScale = compositionLocalOf { 1f }
 /** 当前液态玻璃配色 */
 val LocalShuangxuColors = compositionLocalOf { LightShuangxuColors }
 
+/**
+ * 柔光玻璃开关（v1.3.1 起可选，默认关闭）。
+ * 开启后：页面底色上铺柔和彩色光场，卡片与导航变为半透明磨砂玻璃；
+ * 关闭时保持 Nexio 风格的纯色扁平表面。
+ */
+val LocalGlassEnabled = compositionLocalOf { false }
+
 /** themeMode: 0=跟随系统 1=浅色 2=深色 */
 @Composable
 fun resolveDarkMode(themeMode: Int): Boolean = when (themeMode) {
@@ -46,7 +53,12 @@ private val ShuangxuTypography = Typography(
 )
 
 @Composable
-fun ShuangxuTheme(themeMode: Int = 0, glassScale: Float = 1f, content: @Composable () -> Unit) {
+fun ShuangxuTheme(
+    themeMode: Int = 0,
+    glassScale: Float = 1f,
+    glassEnabled: Boolean = false,
+    content: @Composable () -> Unit
+) {
     val dark = resolveDarkMode(themeMode)
     val colors = if (dark) DarkShuangxuColors else LightShuangxuColors
 
@@ -78,6 +90,7 @@ fun ShuangxuTheme(themeMode: Int = 0, glassScale: Float = 1f, content: @Composab
     CompositionLocalProvider(
         LocalShuangxuColors provides colors,
         LocalGlassScale provides glassScale.coerceIn(0.6f, 1.6f),
+        LocalGlassEnabled provides glassEnabled,
         LocalReduceMotion provides reduceMotion,
         LocalReduceTransparency provides reduceTransparency,
         LocalHighContrast provides highContrast
