@@ -253,12 +253,12 @@ fun DraggableNavBar(
                             .clip(RoundedCornerShape(pillHeight / 2))
                             // 选中滑块：半透明白色同心胶囊 + 白色描边，叠在模糊玻璃底栏上更有层次
                             .background(
-                                Color.White.copy(alpha = if (colors.isDark) 0.14f else 0.56f),
+                                Color.White.copy(alpha = if (colors.isDark) 0.12f else 0.38f),
                                 RoundedCornerShape(pillHeight / 2)
                             )
                             .border(
                                 1.dp,
-                                Color.White.copy(alpha = if (colors.isDark) 0.20f else 0.78f),
+                                Color.White.copy(alpha = if (colors.isDark) 0.20f else 0.70f),
                                 RoundedCornerShape(pillHeight / 2)
                             )
                     )
