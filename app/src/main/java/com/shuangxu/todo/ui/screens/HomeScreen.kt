@@ -83,12 +83,9 @@ import com.shuangxu.todo.viewmodel.UpdateViewModel
 import com.shuangxu.todo.data.Todo
 import com.shuangxu.todo.ui.components.DraggableNavBar
 import com.shuangxu.todo.ui.components.GlassTier
-import com.shuangxu.todo.ui.components.LocalBackdropState
 import com.shuangxu.todo.ui.components.TodoActionMenu
 import com.shuangxu.todo.ui.components.UpdatePromptDialog
 import com.shuangxu.todo.ui.components.WideNavRail
-import com.shuangxu.todo.ui.components.backdropSource
-import com.shuangxu.todo.ui.components.rememberBackdropState
 import com.shuangxu.todo.ui.components.softGlass
 import com.shuangxu.todo.ui.theme.LocalReduceMotion
 import com.shuangxu.todo.ui.theme.LocalShuangxuColors
@@ -344,9 +341,6 @@ fun HomeScreen(vm: MainViewModel, addRequests: Int = 0) {
         showAdd = true
     }
 
-    // 底部浮动导航胶囊的背景模糊源（列表内容录进图层，导航胶囊读取它做实时模糊）
-    val backdrop = rememberBackdropState()
-
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
@@ -422,10 +416,6 @@ fun HomeScreen(vm: MainViewModel, addRequests: Int = 0) {
                 Box(modifier = Modifier
                     .weight(1f)
                     .fillMaxHeight()) {
-                // 背景模糊源：只包住列表内容。底部导航胶囊放在源外面，才能把滚动到它后面的内容模糊出来
-                Box(modifier = Modifier
-                    .fillMaxSize()
-                    .backdropSource(backdrop)) {
                 HorizontalPager(
                     state = pagerState,
                     modifier = Modifier.fillMaxSize()
@@ -483,22 +473,17 @@ fun HomeScreen(vm: MainViewModel, addRequests: Int = 0) {
                         else -> Unit
                     }
                 }
-                }
 
-                // 浮动导航栏的贴底修饰符要在这里取：进入 CompositionLocalProvider 后就不在 BoxScope 里了
-                val navBarPlacement = Modifier.align(Alignment.BottomCenter)
                 if (!wide) {
-                    // 浮动导航栏：叠在列表上方（不再单独占一行），玻璃里透出正下方内容的实时模糊
-                    CompositionLocalProvider(LocalBackdropState provides backdrop) {
-                        DraggableNavBar(
-                            order = prefs.navOrder,
-                            selected = selectedPage,
-                            onSelect = { selectPage(it) },
-                            onAdd = { addNewTodo() },
-                            hapticEnabled = prefs.hapticFeedback,
-                            modifier = navBarPlacement
-                        )
-                    }
+                    // 悬浮导航栏：叠在列表上方，云母质感表面
+                    DraggableNavBar(
+                        order = prefs.navOrder,
+                        selected = selectedPage,
+                        onSelect = { selectPage(it) },
+                        onAdd = { addNewTodo() },
+                        hapticEnabled = prefs.hapticFeedback,
+                        modifier = Modifier.align(Alignment.BottomCenter)
+                    )
                 }
                 }
                 }

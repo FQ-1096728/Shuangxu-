@@ -1,10 +1,10 @@
 {
-  "versionCode": 39,
-  "versionName": "v1.3.7",
-  "notes": "修复 v1.3.6 导航栏图标与文字消失：Modifier.blur 会把所在节点的全部绘制内容（含图标文字）一起模糊，46dp 半径直接把导航内容糊没了。现在把 AppleGlassSurface 拆成三层：单独的模糊背景层（只绘制并模糊正下方的源内容）+ 半透明玻璃叠层（填充/高光/描边）+ 清晰的内容层（图标/文字/选中胶囊画在最上面）。导航栏内容恢复显示，背后列表被实时模糊成若隐若现的色团。版本号 v1.3.7。",
-  "apk": "https://github.com/FQ-1096728/Shuangxu-/releases/download/v1.3.7/shuangxu-v1.3.7.apk",
+  "versionCode": 40,
+  "versionName": "v1.3.8",
+  "notes": "导航栏、添加圆钮、设置搜索胶囊等功能层由实时背景模糊改为云母质感（Windows Mica 风格）：接近不透明的冷灰竖向渐变底（浅 #FCFCFD→#EEF0F4 / 深 #2E2E33→#1E1E22）、左上淡蓝/主色柔光染色、96px 程序化云母颗粒纹理（细碎明暗晶粒 + 少量高光片）、顶部镜面高光与发丝描边；不依赖系统 RenderEffect 模糊，任何机型与系统版本渲染一致，图标文字保持锐利。移除背景图层录制逻辑。版本号 v1.3.8。",
+  "apk": "https://github.com/FQ-1096728/Shuangxu-/releases/download/v1.3.8/shuangxu-v1.3.8.apk",
   "size": 11395693,
-  "sha256": "bb4c55cd727a3bbf1ee333b68afdda3d665ace383d447219c567c3132d545e67",
+  "sha256": "b61fc2e41a19c6e398894fbc603fe686d74215144c8b42d7bdf001fbc93b0d55",
   "publishedAt": "2026-12-16",
   "minVersionCode": 0
 }
