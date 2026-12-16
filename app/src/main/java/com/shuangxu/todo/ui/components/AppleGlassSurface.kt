@@ -18,15 +18,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -119,10 +116,8 @@ fun AppleGlassSurface(
 
     val elevation = if (colors.isDark) 14.dp else 8.dp
 
-    // 背景模糊需要知道玻璃自身的屏幕位置，并把模糊结果画进自己的离屏层
+    // 背景模糊需要知道玻璃自身的屏幕位置，用来把源内容图层平移到玻璃下面
     var glassPos by remember { mutableStateOf(IntOffset.Zero) }
-    val blurLayer = rememberGraphicsLayer()
-    val blurPx = with(LocalDensity.current) { blurRadius.toPx() }
 
     Box(
         modifier = modifier
@@ -152,14 +147,11 @@ fun AppleGlassSurface(
                 }
                 .then(
                     if (blurActive) {
-                        Modifier.drawBehind {
-                            drawBackdropBlur(
-                                state = backdrop!!,
-                                layer = blurLayer,
-                                glassPos = glassPos,
-                                blurRadiusPx = blurPx
-                            )
-                        }
+                        Modifier.backdropBlur(
+                            state = backdrop!!,
+                            glassPos = glassPos,
+                            blurRadius = blurRadius
+                        )
                     } else Modifier
                 )
                 .background(glassFill, shape)
