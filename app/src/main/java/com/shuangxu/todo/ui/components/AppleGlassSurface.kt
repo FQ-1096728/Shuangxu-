@@ -56,7 +56,7 @@ fun AppleGlassSurface(
     radius: Dp = LocalCornerRadius.current,
     glowEnabled: Boolean = true,
     interactionSource: MutableInteractionSource? = null,
-    blurRadius: Dp = 20.dp,
+    blurRadius: Dp = 30.dp,
     content: @Composable BoxScope.() -> Unit
 ) {
     val colors = LocalShuangxuColors.current
@@ -78,19 +78,19 @@ fun AppleGlassSurface(
     }
 
     // 有真实模糊时填充更通透，让背后的模糊内容透出来；回退时加厚填充保持可读
-    val boost = if (blurActive) 0f else 0.20f
+    val boost = if (blurActive) 0f else 0.24f
     val glassFill = Brush.verticalGradient(
         listOf(
             (if (colors.isDark) Color(0xFF3A3A3E) else Color(0xFFFDFEFF)).copy(
-                alpha = ((if (colors.isDark) 0.60f else 0.62f) + boost).coerceAtMost(0.96f)
+                alpha = ((if (colors.isDark) 0.48f else 0.46f) + boost).coerceAtMost(0.96f)
             ),
             (if (colors.isDark) Color(0xFF202024) else Color(0xFFEDF3FF)).copy(
-                alpha = ((if (colors.isDark) 0.46f else 0.40f) + boost).coerceAtMost(0.96f)
+                alpha = ((if (colors.isDark) 0.30f else 0.24f) + boost).coerceAtMost(0.96f)
             )
         )
     )
     val glassSheen = Brush.verticalGradient(
-        0f to Color.White.copy(alpha = if (colors.isDark) 0.16f else 0.50f),
+        0f to Color.White.copy(alpha = if (colors.isDark) 0.12f else 0.38f),
         0.34f to Color.Transparent
     )
     val glassBorder = Brush.verticalGradient(
