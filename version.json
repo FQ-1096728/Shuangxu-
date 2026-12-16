@@ -1,10 +1,10 @@
 {
-  "versionCode": 40,
-  "versionName": "v1.3.8",
-  "notes": "导航栏、添加圆钮、设置搜索胶囊等功能层由实时背景模糊改为云母质感（Windows Mica 风格）：接近不透明的冷灰竖向渐变底（浅 #FCFCFD→#EEF0F4 / 深 #2E2E33→#1E1E22）、左上淡蓝/主色柔光染色、96px 程序化云母颗粒纹理（细碎明暗晶粒 + 少量高光片）、顶部镜面高光与发丝描边；不依赖系统 RenderEffect 模糊，任何机型与系统版本渲染一致，图标文字保持锐利。移除背景图层录制逻辑。版本号 v1.3.8。",
-  "apk": "https://github.com/FQ-1096728/Shuangxu-/releases/download/v1.3.8/shuangxu-v1.3.8.apk",
+  "versionCode": 41,
+  "versionName": "v1.3.9",
+  "notes": "导航栏胶囊与设置页搜索胶囊去掉渐变色：不再使用竖向渐变底、径向染色、顶部渐变高光与渐变描边，改为纯色扁平底（浅 #F8F8FA / 深 #242424）。同时两处统一增加内侧发光（沿边缘向内衰减的白色柔光，10dp）、外侧柔和阴影（浅色 14dp / 深色 20dp 加浓投影）和 128px 细磨砂微噪纹理（黑白低透明颗粒，平铺缓存）。内容图标与文字保持锐利。版本号 v1.3.9。",
+  "apk": "https://github.com/FQ-1096728/Shuangxu-/releases/download/v1.3.9/shuangxu-v1.3.9.apk",
   "size": 11395693,
-  "sha256": "b61fc2e41a19c6e398894fbc603fe686d74215144c8b42d7bdf001fbc93b0d55",
+  "sha256": "3e896cfe350bcda877bee25cf68f2f9176939920de13c1f59e1b8ab0d4f2ee2e",
   "publishedAt": "2026-12-16",
   "minVersionCode": 0
 }
