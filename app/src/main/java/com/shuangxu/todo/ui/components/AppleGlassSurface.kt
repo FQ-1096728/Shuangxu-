@@ -56,7 +56,7 @@ fun AppleGlassSurface(
     radius: Dp = LocalCornerRadius.current,
     glowEnabled: Boolean = true,
     interactionSource: MutableInteractionSource? = null,
-    blurRadius: Dp = 30.dp,
+    blurRadius: Dp = 46.dp,
     content: @Composable BoxScope.() -> Unit
 ) {
     val colors = LocalShuangxuColors.current
@@ -77,20 +77,26 @@ fun AppleGlassSurface(
         else -> colors.glassNav
     }
 
-    // 有真实模糊时填充更通透，让背后的模糊内容透出来；回退时加厚填充保持可读
-    val boost = if (blurActive) 0f else 0.24f
+    // 有真实模糊时玻璃填充压到很低，让背后内容模糊成若隐若现的色团（参考 Nexio 底栏）；
+    // 无法模糊的回退路径则用较高不透明度保持可读
+    val topAlpha = when {
+        blurActive -> if (colors.isDark) 0.40f else 0.32f
+        colors.isDark -> 0.76f
+        else -> 0.68f
+    }
+    val bottomAlpha = when {
+        blurActive -> if (colors.isDark) 0.22f else 0.14f
+        colors.isDark -> 0.60f
+        else -> 0.50f
+    }
     val glassFill = Brush.verticalGradient(
         listOf(
-            (if (colors.isDark) Color(0xFF3A3A3E) else Color(0xFFFDFEFF)).copy(
-                alpha = ((if (colors.isDark) 0.48f else 0.46f) + boost).coerceAtMost(0.96f)
-            ),
-            (if (colors.isDark) Color(0xFF202024) else Color(0xFFEDF3FF)).copy(
-                alpha = ((if (colors.isDark) 0.30f else 0.24f) + boost).coerceAtMost(0.96f)
-            )
+            (if (colors.isDark) Color(0xFF3A3A3E) else Color(0xFFFDFEFF)).copy(alpha = topAlpha),
+            (if (colors.isDark) Color(0xFF202024) else Color(0xFFEDF3FF)).copy(alpha = bottomAlpha)
         )
     )
     val glassSheen = Brush.verticalGradient(
-        0f to Color.White.copy(alpha = if (colors.isDark) 0.12f else 0.38f),
+        0f to Color.White.copy(alpha = if (colors.isDark) 0.10f else 0.28f),
         0.34f to Color.Transparent
     )
     val glassBorder = Brush.verticalGradient(

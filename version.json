@@ -1,10 +1,10 @@
 {
-  "versionCode": 36,
-  "versionName": "v1.3.4",
-  "notes": "事项卡片、设置分组、日历面板、排序胶囊等内容层换回小米官方风格：纯白（深色 #242424）扁平实色卡片，20dp 大圆角，无玻璃渐变、无高光、无描边、无投影。底部导航胶囊保留真实背景模糊玻璃，模糊半径由 20dp 提升到 30dp，玻璃填充与选中滑块更通透，滚动列表从胶囊后方经过时透出的模糊更明显。版本号 v1.3.4。",
-  "apk": "https://github.com/FQ-1096728/Shuangxu-/releases/download/v1.3.4/shuangxu-v1.3.4.apk",
+  "versionCode": 37,
+  "versionName": "v1.3.5",
+  "notes": "底部导航与功能层玻璃的模糊再加强：模糊半径 30dp -> 46dp，浅色/深色玻璃渐变填充压到 32%/14%（深 40%/22%），顶部高光降到 28%/10%，选中滑块白色胶囊 38%、描边 70%。列表从导航胶囊后方滚过时，文字与卡片被揉成若隐若现的色团透出来（参考 Nexio 截图），同时保证图标与文字仍清晰。无法模糊的旧系统仍走高不透明度磨砂回退。版本号 v1.3.5。",
+  "apk": "https://github.com/FQ-1096728/Shuangxu-/releases/download/v1.3.5/shuangxu-v1.3.5.apk",
   "size": 11395693,
-  "sha256": "5cd448dffb151d038e3df21b020405e1695796c5f0411ee97cbda5351a38491f",
+  "sha256": "e280106992b2da1f7f2791a09fb45456ae02b42e1fb5ac70d97bcb635379efd5",
   "publishedAt": "2026-12-16",
   "minVersionCode": 0
 }
