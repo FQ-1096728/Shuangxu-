@@ -69,6 +69,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setGlassScale(value: Float) = prefRepo.setGlassScale(value)
 
+    fun setGlassEnabled(enabled: Boolean) = prefRepo.setGlassEnabled(enabled)
+
     fun addCustomTag(tag: String) = prefRepo.addCustomTag(tag)
 
     fun setLogRetentionDays(days: Int) = prefRepo.setLogRetentionDays(days)

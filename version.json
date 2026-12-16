@@ -1,10 +1,10 @@
 {
-  "versionCode": 32,
-  "versionName": "v1.3.0",
-  "notes": "组件与配色改为 Nexio 课程表（NexioUI / MiUiX）风格：纯色背景（浅 #F4F4F4 / 深 #000000），主色 #3482FF / #277AF7；卡片改为无描边无投影的扁平白/深灰表面（20dp 圆角）；底部导航改为 56dp 胶囊 + 56dp 独立添加圆钮，滑块为淡色同心胶囊；开关改为 48×26dp 蓝色轨道 + 20dp 白色圆球；筛选胶囊、模式切换、时间按钮统一为 12–16dp 圆角实色/浅底胶囊；弹层遮罩改为浅 30% / 深 60%；字号阶梯与设置页、日历、笔记等控件尺寸同步到 Nexio 规范。",
-  "apk": "https://github.com/FQ-1096728/Shuangxu-/releases/download/v1.3.0/shuangxu-v1.3.0.apk",
-  "size": 11379309,
-  "sha256": "9849c550dea3d2427c56ee04fbe2d11c346bfb87fe4f91f6a351bde8f48d971b",
-  "publishedAt": "2026-12-15",
+  "versionCode": 33,
+  "versionName": "v1.3.1",
+  "notes": "新增「柔光玻璃」开关（设置 → 个性化，默认关闭）。开启后页面铺一层柔和彩色光场，卡片与底部导航变为半透明磨砂玻璃（竖向渐变 + 顶部高光 + 发丝描边 + 柔和投影），彩色光从表面透出；关闭时保持 Nexio 纯色扁平外观。降低透明度 / 高对比度模式自动降级为实色。版本号延续 v1.3 系列：v1.3.1。",
+  "apk": "https://github.com/FQ-1096728/Shuangxu-/releases/download/v1.3.1/shuangxu-v1.3.1.apk",
+  "size": 11395693,
+  "sha256": "104532bb261e78ef26cf46ff1be13918dc2d68d389f902aa93d0d564c978f521",
+  "publishedAt": "2026-12-16",
   "minVersionCode": 0
 }

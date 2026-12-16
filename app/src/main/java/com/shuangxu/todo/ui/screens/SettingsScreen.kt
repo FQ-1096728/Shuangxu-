@@ -78,6 +78,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import android.os.Build
 import com.shuangxu.todo.ui.components.MiCard
+import com.shuangxu.todo.ui.components.NexioSwitch
+import com.shuangxu.todo.ui.components.glassPageBackdrop
 import com.shuangxu.todo.ui.components.nexioSliderColors
 import com.shuangxu.todo.BuildConfig
 import com.shuangxu.todo.reminder.HabitNotification
@@ -149,7 +151,7 @@ fun SettingsScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(colors.glassChrome)
+            .glassPageBackdrop(colors.glassChrome)
             .statusBarsPadding()
             .verticalScroll(rememberScrollState())
     ) {
@@ -208,7 +210,7 @@ fun SettingsScreen(
 
         Spacer(Modifier.height(10.dp))
 
-        if (hit("个性化 外观 深色模式 主题 组件圆角 导航")) {
+        if (hit("个性化 外观 深色模式 主题 组件圆角 导航 柔光玻璃 玻璃 通透")) {
             Text(
                 "个性化",
                 style = MaterialTheme.typography.titleSmall,
@@ -287,6 +289,22 @@ fun SettingsScreen(
                         )
                     }
                 }
+                MiSettingRow(
+                    icon = Icons.Rounded.BlurOn,
+                    iconColor = Color(0xFF7B61FF),
+                    title = "柔光玻璃",
+                    subtitle = if (prefs.glassEnabledValue) {
+                        "已开启 · 彩色柔光透出卡片与导航"
+                    } else {
+                        "已关闭 · Nexio 纯色扁平表面"
+                    },
+                    trailing = {
+                        NexioSwitch(
+                            checked = prefs.glassEnabledValue,
+                            onCheckedChange = { vm.setGlassEnabled(it) }
+                        )
+                    }
+                )
                 MiSettingRow(
                     icon = Icons.Rounded.Swipe,
                     iconColor = Color(0xFF32ADE6),
@@ -624,13 +642,14 @@ private fun MiSettingRow(
     iconColor: Color,
     title: String,
     subtitle: String? = null,
-    onClick: () -> Unit
+    trailing: (@Composable () -> Unit)? = null,
+    onClick: (() -> Unit)? = null
 ) {
     val colors = LocalShuangxuColors.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable { onClick() }
+            .then(if (onClick != null) Modifier.clickable { onClick() } else Modifier)
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -651,6 +670,10 @@ private fun MiSettingRow(
                 Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = colors.miTextSecondary)
             }
         }
-        Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = colors.miTextSecondary, modifier = Modifier.size(20.dp))
+        if (trailing != null) {
+            trailing()
+        } else {
+            Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = colors.miTextSecondary, modifier = Modifier.size(20.dp))
+        }
     }
 }
