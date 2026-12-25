@@ -89,6 +89,7 @@ fun DraggableNavBar(
     onSelect: (String) -> Unit,
     onAdd: () -> Unit,
     hapticEnabled: Boolean = true,
+    backdrop: BackdropState? = null,
     modifier: Modifier = Modifier
 ) {
     val colors = LocalShuangxuColors.current
@@ -121,7 +122,9 @@ fun DraggableNavBar(
                 .weight(1f)
                 .height(barHeight),
             radius = pillRadius,
-            glowEnabled = true
+            glowEnabled = true,
+            backdrop = backdrop,
+            blurRadius = 22.dp
         ) {
             BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                 val count = items.size.coerceAtLeast(1)
@@ -307,7 +310,9 @@ fun DraggableNavBar(
                 .clickable(interactionSource = addInteraction, indication = null) { onAdd() },
             radius = 28.dp,
             glowEnabled = true,
-            interactionSource = addInteraction
+            interactionSource = addInteraction,
+            backdrop = backdrop,
+            blurRadius = 22.dp
         ) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Icon(

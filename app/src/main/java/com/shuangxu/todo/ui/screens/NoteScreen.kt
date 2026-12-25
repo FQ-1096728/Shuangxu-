@@ -24,6 +24,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.shuangxu.todo.data.Note
 import com.shuangxu.todo.ui.components.AppleGlassSurface
@@ -45,6 +46,7 @@ fun NoteScreen(
     onDelete: (String) -> Unit,
     onTogglePin: (String) -> Unit,
     onAdd: () -> Unit,
+    topInset: Dp = 0.dp,
     modifier: Modifier = Modifier
 ) {
     val colors = LocalShuangxuColors.current
@@ -54,7 +56,11 @@ fun NoteScreen(
 
     Box(modifier = modifier.fillMaxSize()) {
         if (notes.isEmpty()) {
-            EmptyState(text = "还没有笔记，点右下角写一条", icon = Icons.AutoMirrored.Rounded.Notes)
+            EmptyState(
+                text = "还没有笔记，点右下角写一条",
+                icon = Icons.AutoMirrored.Rounded.Notes,
+                modifier = Modifier.padding(top = topInset)
+            )
         } else {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
@@ -62,7 +68,8 @@ fun NoteScreen(
                 contentPadding = PaddingValues(
                     start = 20.dp,
                     end = 20.dp,
-                    top = 8.dp,
+                    // 顶栏是浮在内容上的柔光玻璃：列表铺到顶栏下方，用顶部内边距保持首条位置不变
+                    top = 8.dp + topInset,
                     bottom = 84.dp + nav.bottomSpace
                 ),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
