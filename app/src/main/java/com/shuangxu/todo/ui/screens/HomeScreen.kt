@@ -13,6 +13,8 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -89,7 +91,10 @@ import com.shuangxu.todo.ui.components.WideNavRail
 import com.shuangxu.todo.ui.components.softGlass
 import com.shuangxu.todo.ui.theme.LocalReduceMotion
 import com.shuangxu.todo.ui.theme.LocalShuangxuColors
+import com.shuangxu.todo.ui.theme.NexioMotion
 import com.shuangxu.todo.ui.theme.ShuangxuColors
+import com.shuangxu.todo.ui.theme.animateNexioColor
+import com.shuangxu.todo.ui.theme.rememberNexioPressScale
 import com.shuangxu.todo.ui.util.LocalFloatingNavBar
 import com.shuangxu.todo.util.formatFullDate
 import com.shuangxu.todo.viewmodel.MainViewModel
@@ -384,7 +389,13 @@ fun HomeScreen(vm: MainViewModel, addRequests: Int = 0) {
                 )
 
                 // 自动检查到新版时的一行提示；点开是弹窗，点「稍后」就不再出现，直到下次手动检查
-                if (updateState.showBanner) {
+                AnimatedVisibility(
+                    visible = updateState.showBanner,
+                    enter = expandVertically(animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing)) +
+                        fadeIn(animationSpec = NexioMotion.tweenMedium),
+                    exit = shrinkVertically(animationSpec = tween(durationMillis = 140, easing = FastOutSlowInEasing)) +
+                        fadeOut(animationSpec = NexioMotion.tweenFast)
+                ) {
                     UpdateBanner(
                         version = updateState.info?.versionName.orEmpty(),
                         onOpen = { updateVm.openPrompt() },
@@ -420,6 +431,23 @@ fun HomeScreen(vm: MainViewModel, addRequests: Int = 0) {
                     state = pagerState,
                     modifier = Modifier.fillMaxSize()
                 ) { pageIndex ->
+                    // 页面切换过渡：滑动时离屏页面轻微缩小、淡出，形成前后层次；
+                    // 只改绘制变换，不动布局尺寸
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                if (!reduceMotion) {
+                                    val offset = ((pagerState.currentPage - pageIndex) +
+                                        pagerState.currentPageOffsetFraction).coerceIn(-1f, 1f)
+                                    val d = if (offset < 0f) -offset else offset
+                                    val s = 1f - 0.035f * d
+                                    scaleX = s
+                                    scaleY = s
+                                    alpha = 1f - 0.35f * d
+                                }
+                            }
+                    ) {
                     when (prefs.navOrder.getOrNull(pageIndex)) {
                         Pages.TODAY -> CenteredContent(wide) {
                         Column(modifier = Modifier.fillMaxSize()) {
@@ -471,6 +499,7 @@ fun HomeScreen(vm: MainViewModel, addRequests: Int = 0) {
                             onDelete = { vm.delete(it.id) }
                         )
                         else -> Unit
+                    }
                     }
                 }
 
@@ -824,6 +853,14 @@ private fun TodaySortBar(mode: Int, onSelect: (Int) -> Unit) {
     val colors = LocalShuangxuColors.current
     var expanded by remember { mutableStateOf(false) }
     val current = SORT_MODES.firstOrNull { it.first == mode } ?: SORT_MODES[0]
+    val sortInteraction = remember { MutableInteractionSource() }
+    val sortScale = rememberNexioPressScale(sortInteraction, pressedScale = 0.95f)
+    // 菜单展开时排序图标翻转半圈，暗示「这个开关正在展开」
+    val iconTurn by animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        animationSpec = spring(dampingRatio = 0.82f, stiffness = 520f),
+        label = "sort-icon-turn"
+    )
 
     Row(
         modifier = Modifier
@@ -835,8 +872,12 @@ private fun TodaySortBar(mode: Int, onSelect: (Int) -> Unit) {
         Box {
             Row(
                 modifier = Modifier
+                    .graphicsLayer {
+                        scaleX = sortScale
+                        scaleY = sortScale
+                    }
                     .softGlass(shape = RoundedCornerShape(999.dp), tier = GlassTier.Thin)
-                    .clickable { expanded = true }
+                    .clickable(interactionSource = sortInteraction, indication = null) { expanded = true }
                     .padding(horizontal = 12.dp, vertical = 5.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -844,7 +885,9 @@ private fun TodaySortBar(mode: Int, onSelect: (Int) -> Unit) {
                     imageVector = Icons.Rounded.SwapVert,
                     contentDescription = null,
                     tint = colors.textSecondary,
-                    modifier = Modifier.size(15.dp)
+                    modifier = Modifier
+                        .size(15.dp)
+                        .graphicsLayer { rotationZ = iconTurn }
                 )
                 Spacer(Modifier.width(4.dp))
                 Text(
@@ -922,12 +965,23 @@ private fun HomeTopBar(
         }
         Text(progress, style = MaterialTheme.typography.labelMedium, color = colors.textSecondary)
         Spacer(Modifier.width(12.dp))
+        val gearInteraction = remember { MutableInteractionSource() }
+        val gearPressed by gearInteraction.collectIsPressedAsState()
+        val gearScale = rememberNexioPressScale(gearInteraction, pressedScale = 0.9f)
+        val gearBg by animateNexioColor(
+            targetValue = if (gearPressed) colors.miCardAlt else colors.controlOn,
+            durationMillis = 140
+        )
         Box(
             modifier = Modifier
+                .graphicsLayer {
+                    scaleX = gearScale
+                    scaleY = gearScale
+                }
                 .size(40.dp)
                 .clip(CircleShape)
-                .background(colors.controlOn)
-                .clickable { onSettings() },
+                .background(gearBg)
+                .clickable(interactionSource = gearInteraction, indication = null) { onSettings() },
             contentAlignment = Alignment.Center
         ) {
             Icon(Icons.Rounded.Settings, contentDescription = "设置", tint = colors.textPrimary, modifier = Modifier.size(20.dp))

@@ -32,16 +32,22 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -49,6 +55,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.shuangxu.todo.ui.theme.LocalCornerRadius
+import com.shuangxu.todo.ui.theme.LocalReduceMotion
 import com.shuangxu.todo.ui.theme.LocalShuangxuColors
 import com.shuangxu.todo.util.formatDateFull
 import com.shuangxu.todo.util.startOfDay
@@ -73,6 +80,16 @@ fun DayPickerSheet(
 ) {
     val colors = LocalShuangxuColors.current
     val radius = LocalCornerRadius.current
+    val reduceMotion = LocalReduceMotion.current
+
+    // 底部面板入场：由下往上滑入 + 淡入，减弱动态时缩短为纯淡入
+    var entered by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { entered = true }
+    val enter by animateFloatAsState(
+        targetValue = if (entered) 1f else 0f,
+        animationSpec = if (reduceMotion) tween(160) else spring(dampingRatio = 1f, stiffness = 380f),
+        label = "day-sheet-enter"
+    )
 
     var selected by remember {
         mutableLongStateOf(if (initialDay > 0L) startOfDay(initialDay) else startOfDay(System.currentTimeMillis()))
@@ -110,7 +127,7 @@ fun DayPickerSheet(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color.Black.copy(alpha = if (colors.isDark) 0.6f else 0.3f))
+                    .background(Color.Black.copy(alpha = (if (colors.isDark) 0.6f else 0.3f) * enter))
                     .clickable(interactionSource = null, indication = null) { onDismiss() }
             )
 
@@ -120,6 +137,10 @@ fun DayPickerSheet(
                     .widthIn(max = 520.dp)
                     .fillMaxWidth()
                     .fillMaxHeight(0.78f)
+                    .graphicsLayer {
+                        alpha = enter
+                        translationY = (1f - enter) * 56.dp.toPx()
+                    }
                     .background(
                         colors.sheetBackground,
                         RoundedCornerShape(topStart = radius + 8.dp, topEnd = radius + 8.dp)

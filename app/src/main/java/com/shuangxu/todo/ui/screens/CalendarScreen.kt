@@ -11,6 +11,7 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -49,6 +50,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -59,6 +61,8 @@ import com.shuangxu.todo.ui.components.MiCard
 import com.shuangxu.todo.ui.theme.LocalCornerRadius
 import com.shuangxu.todo.ui.theme.LocalReduceMotion
 import com.shuangxu.todo.ui.theme.LocalShuangxuColors
+import com.shuangxu.todo.ui.theme.animateNexioColor
+import com.shuangxu.todo.ui.theme.rememberNexioPressScale
 import com.shuangxu.todo.ui.util.rememberListBottomInset
 import com.shuangxu.todo.util.startOfDay
 import java.util.Calendar
@@ -307,30 +311,50 @@ private fun CalendarMonthGrid(
                         val isToday = cellStart == todayStart
                         val isSelected = day == selectedDay
                         val hasTodo = todos.any { it.occursOn(cellStart) }
+                        // 日期格：选中 / 今天 / 普通底色平滑过渡，按压缩放 + 无波纹
+                        val interaction = remember { MutableInteractionSource() }
+                        val pressScale = rememberNexioPressScale(interaction, pressedScale = 0.9f)
+                        val cellBg by animateNexioColor(
+                            targetValue = when {
+                                isSelected -> colors.accent
+                                isToday -> colors.accentSoft
+                                else -> Color.Transparent
+                            },
+                            durationMillis = 180
+                        )
+                        val dayColor by animateNexioColor(
+                            targetValue = when {
+                                isSelected -> Color.White
+                                isToday -> colors.accent
+                                else -> colors.textPrimary
+                            },
+                            durationMillis = 180
+                        )
+                        val dotColor by animateNexioColor(
+                            targetValue = if (isSelected) Color.White else colors.accent,
+                            durationMillis = 180
+                        )
                         Box(
                             modifier = Modifier
                                 .weight(1f)
                                 .height(46.dp)
                                 .padding(2.dp)
+                                .graphicsLayer {
+                                    scaleX = pressScale
+                                    scaleY = pressScale
+                                }
                                 .clip(RoundedCornerShape(12.dp))
-                                .background(
-                                    when {
-                                        isSelected -> colors.accent
-                                        isToday -> colors.accentSoft
-                                        else -> Color.Transparent
-                                    }
-                                )
-                                .clickable { onSelectDay(day) },
+                                .background(cellBg)
+                                .clickable(
+                                    interactionSource = interaction,
+                                    indication = null
+                                ) { onSelectDay(day) },
                             contentAlignment = Alignment.Center
                         ) {
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 Text(
                                     text = day.toString(),
-                                    color = when {
-                                        isSelected -> Color.White
-                                        isToday -> colors.accent
-                                        else -> colors.textPrimary
-                                    },
+                                    color = dayColor,
                                     fontSize = 14.sp,
                                     fontWeight = if (isToday || isSelected) FontWeight.SemiBold else FontWeight.Normal
                                 )
@@ -338,7 +362,7 @@ private fun CalendarMonthGrid(
                                     Spacer(Modifier.height(2.dp))
                                     Box(
                                         Modifier.size(4.dp).clip(CircleShape)
-                                            .background(if (isSelected) Color.White else colors.accent)
+                                            .background(dotColor)
                                     )
                                 }
                             }
@@ -434,12 +458,21 @@ private fun CalendarHeader(
             }
 
             if (toggleEnabled) {
+                val toggleInteraction = remember { MutableInteractionSource() }
+                val toggleScale = rememberNexioPressScale(toggleInteraction, pressedScale = 0.88f)
                 Box(
                     modifier = Modifier
+                        .graphicsLayer {
+                            scaleX = toggleScale
+                            scaleY = toggleScale
+                        }
                         .size(34.dp)
                         .clip(CircleShape)
                         .background(colors.accentSoft)
-                        .clickable(onClick = onToggle),
+                        .clickable(
+                            interactionSource = toggleInteraction,
+                            indication = null
+                        ) { onToggle() },
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(

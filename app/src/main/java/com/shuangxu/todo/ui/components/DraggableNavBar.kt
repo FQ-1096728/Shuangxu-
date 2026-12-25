@@ -168,6 +168,19 @@ fun DraggableNavBar(
                     animationSpec = spring(dampingRatio = 1f, stiffness = 900f),
                     label = "nav-pill-lift"
                 )
+                // 选中页切换时强调块轻轻鼓一下再回落，给出明确的「落位」反馈
+                val pillPulse = remember { Animatable(1f) }
+                LaunchedEffect(selectedIndex) {
+                    if (reduceMotion) {
+                        pillPulse.snapTo(1f)
+                    } else {
+                        pillPulse.snapTo(1.06f)
+                        pillPulse.animateTo(
+                            targetValue = 1f,
+                            animationSpec = spring(dampingRatio = 0.72f, stiffness = 520f)
+                        )
+                    }
+                }
 
                 Box(
                     modifier = Modifier
@@ -247,8 +260,8 @@ fun DraggableNavBar(
                             }
                             .size(pillWidth, pillHeight)
                             .graphicsLayer {
-                                scaleX = lift
-                                scaleY = lift
+                                scaleX = lift * pillPulse.value
+                                scaleY = lift * pillPulse.value
                             }
                             .clip(RoundedCornerShape(pillHeight / 2))
                             // 选中滑块：半透明白色同心胶囊 + 白色描边，叠在模糊玻璃底栏上更有层次
@@ -321,6 +334,7 @@ private fun NavItem(
     onClick: () -> Unit
 ) {
     val colors = LocalShuangxuColors.current
+    val reduceMotion = LocalReduceMotion.current
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val pressScale by animateFloatAsState(
@@ -329,9 +343,16 @@ private fun NavItem(
         label = "nav-item-press"
     )
 
-    // Nexio 底栏图标统一用 onSurfaceContainer 80% 透明度，选中只靠滑块表达
+    // Nexio 底栏：图标与文字由「未选中 55% → 选中 92%」连续变化，选中图标同步放大到 1.0
+    val selectProgress by animateFloatAsState(
+        targetValue = if (selected) 1f else 0f,
+        animationSpec = if (reduceMotion) snap()
+        else spring(dampingRatio = 0.86f, stiffness = 520f),
+        label = "nav-item-select"
+    )
     val glyph = colors.textPrimary
-    val glyphAlpha = if (selected) 0.92f else 0.55f
+    val glyphAlpha = 0.55f + (0.92f - 0.55f) * selectProgress
+    val iconScale = 0.94f + 0.06f * selectProgress
 
     Column(
         modifier = Modifier
@@ -355,7 +376,12 @@ private fun NavItem(
                 imageVector = icon,
                 contentDescription = label,
                 tint = glyph.copy(alpha = glyphAlpha),
-                modifier = Modifier.size(24.dp)
+                modifier = Modifier
+                    .size(24.dp)
+                    .graphicsLayer {
+                        scaleX = iconScale
+                        scaleY = iconScale
+                    }
             )
         }
         Spacer(Modifier.height(1.dp))

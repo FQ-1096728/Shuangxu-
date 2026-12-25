@@ -1,5 +1,6 @@
 package com.shuangxu.todo.ui.components
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
@@ -78,7 +79,7 @@ fun TodoActionMenu(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = if (colors.isDark) 0.6f else 0.3f))
+                .background(Color.Black.copy(alpha = (if (colors.isDark) 0.6f else 0.3f) * alpha))
                 .clickable(interactionSource = null, indication = null) { onDismiss() },
             contentAlignment = Alignment.Center
         ) {
@@ -123,6 +124,11 @@ private fun ActionIcon(
         animationSpec = spring(dampingRatio = 1f, stiffness = 1400f),
         label = "action-press"
     )
+    val fill by animateColorAsState(
+        targetValue = if (pressed) tint.copy(alpha = 0.16f) else Color.Transparent,
+        animationSpec = tween(durationMillis = 120),
+        label = "action-bg"
+    )
     Box(
         modifier = Modifier
             .size(44.dp)
@@ -131,7 +137,7 @@ private fun ActionIcon(
                 scaleY = scale
             }
             .clip(RoundedCornerShape(14.dp))
-            .background(if (pressed) tint.copy(alpha = 0.16f) else Color.Transparent)
+            .background(fill)
             .clickable(interactionSource = interaction, indication = null) { onClick() },
         contentAlignment = Alignment.Center
     ) {
