@@ -594,8 +594,8 @@ private fun SortDemoGroup(label: String, count: Int, accent: Color, barFraction:
 }
 
 /**
- * 系统闹钟示意图：一个「正在响」的钟面 + 两种提醒方式的选择。
- * 只表达「同一件事有两种响法，闹钟那种更硬」，细节留给正文。
+ * 系统闹钟联动示意图：一个「正在响」的钟面 + 联动控件。
+ * 只表达「到点由系统闹钟唤醒并响铃通知」，细节留给正文。
  */
 @Composable
 private fun BoxScope.ArtAlarm() {
@@ -616,21 +616,15 @@ private fun BoxScope.ArtAlarm() {
                 Text("该起了", fontSize = 8.sp, color = colors.accent.copy(alpha = 0.85f))
             }
         }
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
+        Box(
+            modifier = Modifier
+                .clip(RoundedCornerShape(6.dp))
+                .background(colors.accent)
+                .padding(horizontal = 8.dp, vertical = 3.dp)
         ) {
-            PillButton("通知", colors.textTertiary)
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(6.dp))
-                    .background(colors.accent)
-                    .padding(horizontal = 8.dp, vertical = 3.dp)
-            ) {
-                Text("系统闹钟", fontSize = 9.sp, color = Color.White, fontWeight = FontWeight.Medium)
-            }
+            Text("系统闹钟联动", fontSize = 9.sp, color = Color.White, fontWeight = FontWeight.Medium)
         }
-        Text("锁屏、息屏也会全屏亮起", fontSize = 9.sp, color = colors.textTertiary)
+        Text("状态栏显示闹钟 · 到点响铃通知", fontSize = 9.sp, color = colors.textTertiary)
     }
 }
 

@@ -4,7 +4,7 @@ import android.app.AlarmManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
-import android.os.Build
+import com.shuangxu.todo.MainActivity
 import com.shuangxu.todo.data.Todo
 import com.shuangxu.todo.data.TodoRepository
 import com.shuangxu.todo.util.AppLog
@@ -51,12 +51,19 @@ object HabitReminderScheduler {
         if (!force && signature == lastSignature) return
         lastSignature = signature
 
-        // 先撤掉已经不存在的任务遗留的闹钟
+        // 先撤掉已删除 / 改类型任务遗留的闹钟与通知
         val previous = scheduledIds(app)
         val current = habits.map { it.id }.toSet()
-        (previous - current).forEach { cancel(app, it) }
+        (previous - current).forEach {
+            cancel(app, it)
+            HabitNotification.cancel(app, it)
+        }
 
-        habits.forEach { schedule(app, it) }
+        // 更新：先撤旧闹钟再排下一次，改过提醒时间不会残留旧闹钟
+        habits.forEach {
+            cancel(app, it.id)
+            schedule(app, it)
+        }
         saveIds(app, habits.filter { it.hasReminder() }.map { it.id }.toSet())
 
         AppLog.d(
@@ -79,22 +86,23 @@ object HabitReminderScheduler {
         val manager = app.getSystemService(AlarmManager::class.java) ?: return
         val pending = pendingIntent(app, todo.id)
 
-        // 精确闹钟：Android 12 起需要用户在系统里允许，没允许就降级为「允许休眠时触发」，
-        // 误差可能有几分钟，但不会完全不响 —— 这比直接抛 SecurityException 崩掉要好。
-        val exact = Build.VERSION.SDK_INT < Build.VERSION_CODES.S || manager.canScheduleExactAlarms()
-        val ok = runCatching {
-            if (exact) {
-                manager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pending)
-            } else {
-                manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pending)
-            }
-        }.onFailure { AppLog.e("Reminder", "排提醒失败（exact=$exact）${todo.title}", it) }
-            .isSuccess
+        // 与手机系统闹钟联动：授权了精确闹钟就交给系统闹钟框架（状态栏可见、Doze 下准点）；
+        // 未授权、或系统仍拒绝调用时当场回退为「允许休眠时触发」，误差可能有几分钟，但不会丢提醒。
+        val preferAlarmClock = TaskReminderScheduler.canScheduleExact(app)
+        val mode = SystemAlarmPlacer.place(
+            manager = manager,
+            triggerAt = triggerAt,
+            pending = pending,
+            show = showIntent(app, todo.id),
+            preferAlarmClock = preferAlarmClock,
+            label = "打卡「${todo.title}」"
+        )
 
-        if (ok) {
+        if (mode != SystemAlarmPlacer.Mode.NONE) {
             AppLog.d(
                 "Reminder",
-                "已排提醒「${todo.title}」→ ${formatTime(triggerAt)}${if (exact) "" else "（非精确）"}"
+                "已排提醒「${todo.title}」→ ${formatTime(triggerAt)}" +
+                    if (mode == SystemAlarmPlacer.Mode.ALARM_CLOCK) "" else "（非精确）"
             )
         }
     }
@@ -131,6 +139,17 @@ object HabitReminderScheduler {
 
     private fun formatTime(ms: Long): String =
         android.text.format.DateFormat.format("M-d HH:mm", ms).toString()
+
+    /** 系统闹钟列表里点「即将响铃」时打开应用 */
+    private fun showIntent(context: Context, todoId: String): PendingIntent =
+        PendingIntent.getActivity(
+            context,
+            todoId.hashCode() + 1,
+            Intent(context, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
 
     private fun pendingIntent(context: Context, todoId: String): PendingIntent {
         val intent = Intent(context, HabitReminderReceiver::class.java).apply {

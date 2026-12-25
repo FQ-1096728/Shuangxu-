@@ -2,8 +2,6 @@ package com.shuangxu.todo.ui.screens
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
@@ -15,7 +13,6 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -59,6 +56,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -75,6 +73,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -222,6 +221,9 @@ fun HomeScreen(vm: MainViewModel, addRequests: Int = 0) {
     var startInNoteMode by remember { mutableStateOf(false) }
     /** 主页在「霜序」（待办）与「霜记」（笔记）之间切换 */
     var notesMode by remember { mutableStateOf(false) }
+    /** 首次进入不做场景淡入；之后在霜序 / 霜记之间切换时才播放 */
+    var sceneAnimate by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { sceneAnimate = true }
     /** 「关于软件」是设置页下面的独立一级页面 */
     var showAbout by remember { mutableStateOf(false) }
 
@@ -404,14 +406,11 @@ fun HomeScreen(vm: MainViewModel, addRequests: Int = 0) {
             // 内容层铺满整屏（含状态栏下方），顶栏以柔光玻璃浮在其上；
             // 滚动内容从玻璃下穿过并被实时模糊，这就是「透明柔光」的来源。
             Box(modifier = Modifier.fillMaxSize()) {
-                // 「霜序」（待办）与「霜记」（笔记）两套视图互斥淡入淡出。
-                // 用 AnimatedVisibility 而不是叠两层改 alpha：不可见时会被移出组合，
-                // 底层列表既不会被误触，也不会白占一层绘制。
-                SceneSwitcher(
-                    visible = !notesMode,
-                    enter = fadeIn(animationSpec = tween(durationMillis = 220)),
-                    exit = fadeOut(animationSpec = tween(durationMillis = 160))
-                ) {
+                // 「霜序」（待办）与「霜记」（笔记）同一时刻只保留一套视图：
+                // 淡出旧场景会与淡入新场景重叠，两套列表 + 两个 backdrop 采样源同时绘制是切换卡顿的来源。
+                // 这里直接换场景，只让新场景用 graphicsLayer 做一次轻量淡入，旧场景立即释放。
+                ModeScene(mode = notesMode, animate = sceneAnimate) {
+                    if (!notesMode) {
                 // 窄屏才有悬浮在列表上的底部导航胶囊：列表底部据此留出胶囊高度
                 CompositionLocalProvider(LocalFloatingNavBar provides !wide) {
                 Row(modifier = Modifier.fillMaxSize()) {
@@ -513,14 +512,7 @@ fun HomeScreen(vm: MainViewModel, addRequests: Int = 0) {
                 }
                 }
                 }
-                }
-
-                SceneSwitcher(
-                    visible = notesMode,
-                    enter = fadeIn(animationSpec = tween(durationMillis = 220)) +
-                        slideInVertically(animationSpec = tween(durationMillis = 240)) { it / 36 },
-                    exit = fadeOut(animationSpec = tween(durationMillis = 140))
-                ) {
+                } else {
                     CenteredContent(wide) {
                     // 霜记列表同样铺到顶栏下方，玻璃能吃到滚动中的笔记卡片
                     Box(
@@ -548,6 +540,7 @@ fun HomeScreen(vm: MainViewModel, addRequests: Int = 0) {
                     )
                     }
                     }
+                }
                 }
 
                 // 顶栏浮层：实时模糊下方内容的柔光玻璃（状态栏 → 顶栏 → 今日排序行）
@@ -894,15 +887,43 @@ private fun UpdateBanner(version: String, onOpen: () -> Unit, onDismiss: () -> U
     }
 }
 
+/**
+ * 「霜序」/「霜记」场景容器：同一时刻只挂一套视图。
+ *
+ * 旧实现用两个 AnimatedVisibility 交叉淡入淡出，切换期间旧页、新页、两个列表与
+ * 两个 backdrop 采样源会同时存在，滚动列表全量绘制导致明显掉帧。
+ * 现在切换瞬间直接释放旧场景，新场景只做一次 200ms 的轻量 alpha + 位移淡入：
+ * 位移走 graphicsLayer（不触发布局），采样源也始终只有一个。
+ */
 @Composable
-private fun SceneSwitcher(
-    visible: Boolean,
-    enter: EnterTransition,
-    exit: ExitTransition,
+private fun ModeScene(
+    mode: Boolean,
+    animate: Boolean,
     content: @Composable () -> Unit
 ) {
-    AnimatedVisibility(visible = visible, enter = enter, exit = exit) {
-        content()
+    val reduceMotion = LocalReduceMotion.current
+    key(mode) {
+        val progress = remember { Animatable(if (!animate || reduceMotion) 1f else 0f) }
+        LaunchedEffect(Unit) {
+            if (progress.value < 1f) {
+                progress.animateTo(
+                    targetValue = 1f,
+                    animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing)
+                )
+            }
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    alpha = progress.value
+                    translationY = (1f - progress.value) * 8.dp.toPx()
+                    // 只调制透明度，不为淡入分配离屏缓冲，进一步降低切换开销
+                    compositingStrategy = CompositingStrategy.ModulateAlpha
+                }
+        ) {
+            content()
+        }
     }
 }
 

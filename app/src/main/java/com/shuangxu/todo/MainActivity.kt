@@ -16,6 +16,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
+import com.shuangxu.todo.reminder.ExactAlarmGuard
 import com.shuangxu.todo.ui.screens.HomeScreen
 import com.shuangxu.todo.ui.theme.LocalCornerRadius
 import com.shuangxu.todo.ui.theme.ShuangxuTheme
@@ -62,6 +63,19 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    /**
+     * 让系统栏图标与应用的明暗保持一致。
+     *
+     * 三键导航条还会额外盖一层半透明纱罩（contrast enforcement），在暖白背景上是一块灰，
+     * 关掉它，由图标深浅自己保证对比度；手势模式下没有这条，设置与否都不影响。
+     */
+    override fun onResume() {
+        super.onResume()
+        // 部分 ROM 不投递精确闹钟权限变化的系统广播；回到前台再比对一次授权状态，
+        // 有变化就强制重排，让已有提醒立刻升级为系统闹钟联动（或回退为非精确）。
+        ExactAlarmGuard.onPermissionMaybeChanged(this)
     }
 
     /**

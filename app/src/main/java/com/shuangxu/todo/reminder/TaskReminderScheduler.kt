@@ -12,16 +12,17 @@ import com.shuangxu.todo.util.AppLog
 import java.util.Calendar
 
 /**
- * 带时间事项的提醒调度。
+ * 带时间事项的提醒调度 —— 与手机系统闹钟联动。
  *
- * 和打卡提醒（[HabitReminderScheduler]）分开是有意的：打卡是「每天同一个时刻」，
- * 事项是「某个具体时间点，可能还带重复规则」，两者的取消键、重排时机、权限降级都不一样，
- * 混在一个调度器里会互相踩闹钟。
+ * 每条提醒都通过 `AlarmManager.setAlarmClock` 交给系统闹钟框架：
+ * - 状态栏出现闹钟图标，对方可见「下一个闹钟」，到点由系统准时唤醒；
+ * - 不受省电 / 后台限制影响，静音、锁屏也能触发；
+ * - 用户没授权「闹钟与提醒」时依次降级为 `setExactAndAllowWhileIdle` / `setAndAllowWhileIdle`，
+ *   不会直接抛 SecurityException 崩掉，只是可能晚几分钟。
  *
- * 三种排法，按能力依次降级：
- * 1. `setAlarmClock`：系统级闹钟，状态栏出现闹钟图标、不受省电模式影响，准点响；
- * 2. `setExactAndAllowWhileIdle`：精确但不算「闹钟」，误差通常在秒级；
- * 3. `setAndAllowWhileIdle`：用户没开「闹钟与提醒」权限时的兜底，可能晚几分钟，但不会不响。
+ * 之前「系统闹钟」只是一个可选的提醒方式、到点还会拉起应用自己的全屏响铃页；
+ * 现在所有事项提醒都统一走系统闹钟联动，到点只发通知（完成 / 稍后操作在原通知上完成）。
+ * 新增 / 修改事项会重排并覆盖同一条提醒，删除 / 完成 / 关掉提醒会立即取消。
  */
 object TaskReminderScheduler {
 
@@ -63,23 +64,30 @@ object TaskReminderScheduler {
         if (!force && signature == lastSignature) return
         lastSignature = signature
 
-        // 先撤掉已经不需要的（删除、完成、改成无提醒、改成打卡任务）
+        // 先撤掉已经不需要的（删除、完成、改成无提醒、改成打卡任务），同时清掉可能还挂着的老通知
         val previous = scheduledIds(app)
         val current = targets.map { it.id }.toSet()
-        (previous - current).forEach { cancel(app, it) }
+        (previous - current).forEach {
+            cancel(app, it)
+            TaskAlarmNotifier.cancel(app, it)
+        }
 
+        // 设置 / 更新：同一条事项先撤掉旧闹钟再排下一次，时间改了不会残留旧闹钟
         var planned = 0
-        targets.forEach { if (schedule(app, it)) planned++ }
+        targets.forEach {
+            cancel(app, it.id)
+            if (schedule(app, it)) planned++
+        }
         saveIds(app, current)
 
         AppLog.d(
             "Reminder",
-            "重排事项提醒：$planned/${targets.size} 个已排" +
-                "（系统闹钟 ${targets.count { it.isSystemAlarm }} 个）"
+            "重排事项提醒：$planned/${targets.size} 个已联动系统闹钟" +
+                "（精确闹钟权限=${if (canScheduleExact(app)) "已授权" else "未授权，已降级"}）"
         )
     }
 
-    /** 给单条事项排下一次提醒；不具备条件时顺手撤掉 */
+    /** 给单条事项排下一次提醒（系统闹钟联动）；不具备条件时顺手撤掉 */
     private fun schedule(app: Context, todo: Todo): Boolean {
         val triggerAt = nextTriggerAt(todo)
         if (triggerAt == null) {
@@ -89,34 +97,24 @@ object TaskReminderScheduler {
         val manager = app.getSystemService(AlarmManager::class.java) ?: return false
         val pending = remindIntent(app, todo.id)
         val exact = canScheduleExact(app)
-        val alarmClock = todo.isSystemAlarm && exact
 
-        val ok = runCatching {
-            when {
-                alarmClock -> manager.setAlarmClock(
-                    AlarmManager.AlarmClockInfo(triggerAt, showIntent(app, todo.id)),
-                    pending
-                )
-                exact -> manager.setExactAndAllowWhileIdle(
-                    AlarmManager.RTC_WAKEUP,
-                    triggerAt,
-                    pending
-                )
-                else -> manager.setAndAllowWhileIdle(
-                    AlarmManager.RTC_WAKEUP,
-                    triggerAt,
-                    pending
-                )
-            }
-        }.onFailure {
-            AppLog.e("Reminder", "排事项提醒失败「${todo.title}」（alarmClock=$alarmClock）", it)
-        }.isSuccess
+        // 优先系统闹钟联动；即使系统仍然拒绝（权限刚被撤销 / ROM 判定不一致），
+        // 也会当场回退到非精确提醒，不会把这条提醒直接丢掉
+        val mode = SystemAlarmPlacer.place(
+            manager = manager,
+            triggerAt = triggerAt,
+            pending = pending,
+            show = showIntent(app, todo.id),
+            preferAlarmClock = exact,
+            label = "事项「${todo.title}」"
+        )
+        val ok = mode != SystemAlarmPlacer.Mode.NONE
 
         if (ok) {
             AppLog.d(
                 "Reminder",
-                "已排${if (todo.isSystemAlarm) "系统闹钟" else "提醒"}「${todo.title}」→ " +
-                    "${formatTime(triggerAt)}${if (exact) "" else "（非精确）"}"
+                "已排${if (mode == SystemAlarmPlacer.Mode.ALARM_CLOCK) "系统闹钟" else "提醒（未授权或回退，非精确）"}" +
+                    "「${todo.title}」→ ${formatTime(triggerAt)}"
             )
         }
         return ok
@@ -171,7 +169,7 @@ object TaskReminderScheduler {
 
     // ------------------------------------------------------------------ 稍后提醒
 
-    /** 把这条事项推后几分钟再响一次（不改动它自己的时间） */
+    /** 把这条事项推后几分钟再响一次（不改动它自己的时间，仍走系统闹钟联动） */
     fun snooze(context: Context, todo: Todo, minutes: Int = SNOOZE_MINUTES) {
         val app = context.applicationContext
         val manager = app.getSystemService(AlarmManager::class.java) ?: return
@@ -179,20 +177,27 @@ object TaskReminderScheduler {
         val pending = snoozeIntent(app, todo.id)
         val exact = canScheduleExact(app)
 
-        runCatching {
-            if (exact) {
-                manager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pending)
-            } else {
-                manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pending)
-            }
-            AppLog.d("Reminder", "稍后提醒「${todo.title}」→ ${formatTime(at)}")
-        }.onFailure { AppLog.e("Reminder", "排稍后提醒失败", it) }
+        val mode = SystemAlarmPlacer.place(
+            manager = manager,
+            triggerAt = at,
+            pending = pending,
+            show = showIntent(app, todo.id),
+            preferAlarmClock = exact,
+            label = "稍后提醒「${todo.title}」"
+        )
+        if (mode != SystemAlarmPlacer.Mode.NONE) {
+            AppLog.d(
+                "Reminder",
+                "稍后提醒「${todo.title}」→ ${formatTime(at)}" +
+                    if (mode == SystemAlarmPlacer.Mode.ALARM_CLOCK) "" else "（非精确）"
+            )
+        }
     }
 
     // ------------------------------------------------------------------ 试响
 
     /**
-     * 设置页「试响一次」：5 秒后走完整链路（闹钟权限 → 通知 → 全屏页），
+     * 设置页「试响一次」：5 秒后走完整链路（权限 → 系统闹钟 → 提醒通知），
      * 让用户不用等到某个整点才知道权限配没配好。返回响铃时刻。
      */
     fun fireTest(context: Context): Long {
@@ -209,13 +214,16 @@ object TaskReminderScheduler {
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        runCatching {
-            if (canScheduleExact(app) && manager != null) {
-                manager.setAlarmClock(AlarmManager.AlarmClockInfo(at, testShowIntent(app)), pending)
-            } else {
-                manager?.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pending)
-            }
-        }.onFailure { AppLog.e("Reminder", "试响排程失败", it) }
+        if (manager != null) {
+            SystemAlarmPlacer.place(
+                manager = manager,
+                triggerAt = at,
+                pending = pending,
+                show = testShowIntent(app),
+                preferAlarmClock = canScheduleExact(app),
+                label = "试响"
+            )
+        }
         return at
     }
 
@@ -225,22 +233,11 @@ object TaskReminderScheduler {
         Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
             context.getSystemService(AlarmManager::class.java)?.canScheduleExactAlarms() == true
 
-    /**
-     * Android 14 起「全屏提醒」也变成了一项需要用户确认的能力；
-     * 低版本系统没有这个开关，一律视为可用。
-     */
-    fun canUseFullScreen(context: Context): Boolean {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return true
-        val manager = context.getSystemService(android.app.NotificationManager::class.java)
-        return manager?.canUseFullScreenIntent() ?: true
-    }
-
     /** 设置页展示用的一句话状态 */
     fun describe(context: Context): String {
         val exact = if (canScheduleExact(context)) "精确闹钟已授权" else "精确闹钟未授权"
         val notify = if (HabitNotification.canPost(context)) "通知已开启" else "通知未开启"
-        val full = if (canUseFullScreen(context)) "全屏可用" else "全屏被限制"
-        return "$exact · $notify · $full"
+        return "$exact · $notify · 提醒联动系统闹钟"
     }
 
     // ------------------------------------------------------------------ PendingIntent

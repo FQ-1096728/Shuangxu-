@@ -26,14 +26,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.Check
@@ -73,6 +71,11 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.shuangxu.todo.ui.components.MiCard
+import com.shuangxu.todo.ui.components.SoftGlassPageHeader
+import com.shuangxu.todo.ui.components.SoftGlassTopChrome
+import com.shuangxu.todo.ui.components.rememberGlassHeaderInset
+import com.shuangxu.todo.ui.glass.glassBackdropSource
+import com.shuangxu.todo.ui.glass.rememberGlassBackdrop
 import com.shuangxu.todo.ui.theme.LocalReduceMotion
 import com.shuangxu.todo.ui.theme.LocalShuangxuColors
 import com.shuangxu.todo.ui.util.rememberSystemNav
@@ -115,43 +118,27 @@ fun AboutScreen(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    Column(
+    val backdrop = rememberGlassBackdrop()
+    val headerInset = rememberGlassHeaderInset()
+
+    Box(
         modifier = modifier
             .fillMaxSize()
             .background(colors.miBackground)
-            .statusBarsPadding()
-            .verticalScroll(rememberScrollState())
-            .padding(bottom = 24.dp + nav.bottomSpace)
     ) {
-        Row(
+        // 内容层录进采样源：滚动时从玻璃顶栏下方穿过并被渐进模糊
+        Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 18.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .fillMaxSize()
+                .glassBackdropSource(backdrop)
         ) {
-            Box(
-                Modifier
-                    .size(40.dp)
-                    .clip(CircleShape)
-                    .clickable { onBack() },
-                contentAlignment = Alignment.Center
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(top = headerInset, bottom = 24.dp + nav.bottomSpace)
             ) {
-                Icon(
-                    Icons.AutoMirrored.Rounded.ArrowBack,
-                    contentDescription = "返回",
-                    tint = colors.miTextPrimary,
-                    modifier = Modifier.size(24.dp)
-                )
-            }
-            Text(
-                "关于软件",
-                style = MaterialTheme.typography.displaySmall,
-                color = colors.miTextPrimary,
-                fontWeight = FontWeight.Bold
-            )
-        }
-
-        BrandCard(version = vm.currentVersion, build = vm.currentVersionCode)
+                BrandCard(version = vm.currentVersion, build = vm.currentVersionCode)
 
         SectionHeading("软件更新")
 
@@ -281,6 +268,18 @@ fun AboutScreen(
             color = colors.miTextSecondary,
             modifier = Modifier.padding(start = 22.dp, end = 22.dp, top = 14.dp)
         )
+            }
+        }
+
+        // 与主页 / 设置页同一套渐进模糊玻璃顶栏
+        SoftGlassTopChrome(
+            backdrop = backdrop,
+            modifier = Modifier
+                .fillMaxWidth()
+                .align(Alignment.TopCenter)
+        ) {
+            SoftGlassPageHeader(title = "关于软件", onBack = onBack)
+        }
     }
 }
 

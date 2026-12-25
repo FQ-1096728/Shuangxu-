@@ -163,7 +163,7 @@ class TodoRepository private constructor(private val context: Context) {
 
     /**
      * 明确「已完成」，不做 toggle。
-     * 通知 / 全屏闹钟页上的「完成」用它 —— 那条通知已经表明这条事项还没做完，
+     * 通知上的「完成」用它 —— 那条通知已经表明这条事项还没做完，
      * 万一被点两次，也不该把状态又翻回去。
      */
     fun complete(id: String) {
@@ -178,6 +178,11 @@ class TodoRepository private constructor(private val context: Context) {
 
     fun delete(id: String) {
         save(_todos.value.filterNot { it.id == id })
+    }
+
+    /** 备份恢复：用备份中的全部事项整体替换当前数据（保留原 id / 时间 / 打卡记录等） */
+    fun replaceAll(list: List<Todo>) {
+        save(list)
     }
 
     fun clearCompleted() {

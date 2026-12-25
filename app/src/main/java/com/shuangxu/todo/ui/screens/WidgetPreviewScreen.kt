@@ -15,14 +15,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -45,7 +42,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.shuangxu.todo.ui.components.MiCard
+import com.shuangxu.todo.ui.components.SoftGlassPageHeader
+import com.shuangxu.todo.ui.components.SoftGlassTopChrome
+import com.shuangxu.todo.ui.components.rememberGlassHeaderInset
 import com.shuangxu.todo.ui.components.swipeBack
+import com.shuangxu.todo.ui.glass.glassBackdropSource
+import com.shuangxu.todo.ui.glass.rememberGlassBackdrop
 import com.shuangxu.todo.ui.theme.LocalShuangxuColors
 import com.shuangxu.todo.ui.util.rememberSystemNav
 import com.shuangxu.todo.widget.WidgetDataHelper
@@ -65,55 +67,38 @@ fun WidgetPreviewScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     var report by remember { mutableStateOf("") }
     var rebuildTick by remember { mutableIntStateOf(0) }
+    val backdrop = rememberGlassBackdrop()
+    val headerInset = rememberGlassHeaderInset()
 
-    Column(
+    Box(
         modifier = Modifier
             .fillMaxSize()
             .background(colors.miBackground)
-            .statusBarsPadding()
-            .swipeBack(onBack)
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp)
     ) {
-        Row(
+        // 内容层录进采样源：滚动时从玻璃顶栏下方穿过并被渐进模糊
+        Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .fillMaxSize()
+                .glassBackdropSource(backdrop)
         ) {
-            Box(
-                Modifier
-                    .size(40.dp)
-                    .clip(CircleShape)
-                    .background(colors.miCardAlt)
-                    .clickable { onBack() },
-                contentAlignment = Alignment.Center
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .swipeBack(onBack)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp)
+                    .padding(top = headerInset)
             ) {
-                Icon(
-                    Icons.AutoMirrored.Rounded.ArrowBack,
-                    contentDescription = "返回",
-                    tint = colors.miTextPrimary,
-                    modifier = Modifier.size(24.dp)
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    "长按桌面空白处 → 小组件 → 霜序。下面渲染的是真实小组件内容（与桌面同一套布局与数据），" +
+                        "点按被禁用，不会误改待办。",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.miTextSecondary,
+                    modifier = Modifier.padding(bottom = 12.dp)
                 )
-            }
-            Spacer(Modifier.width(10.dp))
-            Text(
-                "桌面小部件",
-                style = MaterialTheme.typography.headlineMedium,
-                color = colors.miTextPrimary,
-                fontWeight = FontWeight.Bold
-            )
-        }
 
-        Text(
-            "长按桌面空白处 → 小组件 → 霜序。下面渲染的是真实小组件内容（与桌面同一套布局与数据），" +
-                "点按被禁用，不会误改待办。",
-            style = MaterialTheme.typography.bodyMedium,
-            color = colors.miTextSecondary,
-            modifier = Modifier.padding(bottom = 12.dp)
-        )
-
-        PreviewTitle("速览 · 2×2")
+                PreviewTitle("速览 · 2×2")
         RealWidgetPreview(WidgetKind.SMALL, 156.dp, rebuildTick)
 
         Spacer(Modifier.height(18.dp))
@@ -153,13 +138,25 @@ fun WidgetPreviewScreen(onBack: () -> Unit) {
         Spacer(Modifier.height(14.dp))
         Text(
             "桌面上添加了却一直空白时：先在这里点「运行自检」。自检正常 → 在桌面删除旧实例重新添加；" +
-                "自检报错 → 「设置 → 诊断与日志 → 导出运行日志」把文件发我。",
+                "自检报错 → 「设置 → 数据与诊断 → 导出运行日志」把文件发我。",
             style = MaterialTheme.typography.bodySmall,
             color = colors.miTextSecondary
         )
 
         // 三键导航条会盖住底部说明，按系统导航区让位
         Spacer(Modifier.height(32.dp + rememberSystemNav().bottomSpace))
+            }
+        }
+
+        // 与主页 / 设置页同一套渐进模糊玻璃顶栏
+        SoftGlassTopChrome(
+            backdrop = backdrop,
+            modifier = Modifier
+                .fillMaxWidth()
+                .align(Alignment.TopCenter)
+        ) {
+            SoftGlassPageHeader(title = "桌面小部件", onBack = onBack)
+        }
     }
 }
 
