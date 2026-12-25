@@ -58,6 +58,8 @@ import androidx.compose.ui.unit.dp
 import com.shuangxu.todo.data.Note
 import com.shuangxu.todo.ui.theme.LocalReduceMotion
 import com.shuangxu.todo.ui.theme.LocalShuangxuColors
+import com.shuangxu.todo.ui.theme.animateNexioColor
+import com.shuangxu.todo.ui.theme.rememberNexioPressScale
 import com.shuangxu.todo.util.formatChineseTime
 import com.shuangxu.todo.util.formatDayLabel
 import kotlinx.coroutines.delay
@@ -82,6 +84,17 @@ fun NoteCard(
     val shape = RoundedCornerShape(16.dp)
     var confirmDelete by remember { mutableStateOf(false) }
 
+    // 与待办卡一致的微交互：卡面轻缩、展开描边与箭头颜色平滑过渡
+    val headerInteraction = remember { MutableInteractionSource() }
+    val cardPressScale = rememberNexioPressScale(headerInteraction, pressedScale = 0.992f)
+    val expandedBorder by animateNexioColor(
+        targetValue = if (expanded) colors.accent.copy(alpha = 0.22f) else Color.Transparent,
+        durationMillis = 180
+    )
+    val chevronTint by animateNexioColor(
+        targetValue = if (expanded) colors.accent else colors.miTextSecondary
+    )
+
     // 与待办卡一致：展开后把整张卡滚进视野，等高度撑起来再请求
     val bringIntoView = remember { BringIntoViewRequester() }
     LaunchedEffect(expanded) {
@@ -94,11 +107,12 @@ fun NoteCard(
     MiCard(
         modifier = modifier
             .fillMaxWidth()
+            .graphicsLayer {
+                scaleX = cardPressScale
+                scaleY = cardPressScale
+            }
             .bringIntoViewRequester(bringIntoView)
-            .then(
-                if (expanded) Modifier.border(1.dp, colors.accent.copy(alpha = 0.22f), shape)
-                else Modifier
-            ),
+            .border(1.dp, expandedBorder, shape),
         radius = 20.dp
     ) {
         Column {
@@ -106,7 +120,7 @@ fun NoteCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
+                        interactionSource = headerInteraction,
                         indication = null
                     ) { onExpandChange(!expanded) }
                     .padding(horizontal = 14.dp, vertical = 12.dp),
@@ -198,7 +212,7 @@ fun NoteCard(
                 Icon(
                     imageVector = Icons.Rounded.ChevronRight,
                     contentDescription = if (expanded) "收起" else "展开",
-                    tint = colors.miTextSecondary,
+                    tint = chevronTint,
                     modifier = Modifier
                         .size(18.dp)
                         .graphicsLayer { rotationZ = rotation }

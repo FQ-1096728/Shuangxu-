@@ -55,6 +55,8 @@ import androidx.compose.ui.unit.dp
 import com.shuangxu.todo.data.Todo
 import com.shuangxu.todo.ui.theme.LocalReduceMotion
 import com.shuangxu.todo.ui.theme.LocalShuangxuColors
+import com.shuangxu.todo.ui.theme.animateNexioColor
+import com.shuangxu.todo.ui.theme.rememberNexioPressScale
 import com.shuangxu.todo.util.formatChineseTime
 import com.shuangxu.todo.util.formatDueTime
 import com.shuangxu.todo.util.formatShortDate
@@ -93,6 +95,20 @@ fun TodoItemCard(
         else -> colors.priorityLow
     }
 
+    // 按压反馈：整张卡片轻缩一下 + 展开描边 / 标题 / 箭头颜色平滑过渡
+    val headerInteraction = remember { MutableInteractionSource() }
+    val cardPressScale = rememberNexioPressScale(headerInteraction, pressedScale = 0.992f)
+    val expandedBorder by animateNexioColor(
+        targetValue = if (expanded) colors.accent.copy(alpha = 0.22f) else Color.Transparent,
+        durationMillis = 180
+    )
+    val titleColor by animateNexioColor(
+        targetValue = if (todo.done) colors.miTextSecondary else colors.miTextPrimary
+    )
+    val chevronTint by animateNexioColor(
+        targetValue = if (expanded) colors.accent else colors.miTextSecondary
+    )
+
     // 靠屏幕底部的卡片展开后会被边缘切掉一半，展开时把它整块滚进视野。
     // 等动画把高度撑起来再请求，否则按旧高度滚动，滚动结果仍然看不全。
     val bringIntoView = remember { BringIntoViewRequester() }
@@ -106,11 +122,12 @@ fun TodoItemCard(
     MiCard(
         modifier = modifier
             .fillMaxWidth()
+            .graphicsLayer {
+                scaleX = cardPressScale
+                scaleY = cardPressScale
+            }
             .bringIntoViewRequester(bringIntoView)
-            .then(
-                if (expanded) Modifier.border(1.dp, colors.accent.copy(alpha = 0.22f), shape)
-                else Modifier
-            ),
+            .border(1.dp, expandedBorder, shape),
         radius = 20.dp
     ) {
         Column {
@@ -118,7 +135,7 @@ fun TodoItemCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .combinedClickable(
-                        interactionSource = remember { MutableInteractionSource() },
+                        interactionSource = headerInteraction,
                         // 不要整面水波纹：展开本身就是最直接的反馈，波纹反而糊住内容
                         indication = null,
                         onClick = { onExpandChange(!expanded) },
@@ -145,7 +162,7 @@ fun TodoItemCard(
                         Text(
                             text = todo.title,
                             style = MaterialTheme.typography.titleMedium,
-                            color = if (todo.done) colors.miTextSecondary else colors.miTextPrimary,
+                            color = titleColor,
                             textDecoration = if (todo.done) TextDecoration.LineThrough else null,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
@@ -204,7 +221,7 @@ fun TodoItemCard(
                 Icon(
                     imageVector = Icons.Rounded.ChevronRight,
                     contentDescription = if (expanded) "收起详情" else "展开详情",
-                    tint = colors.miTextSecondary,
+                    tint = chevronTint,
                     modifier = Modifier
                         .size(18.dp)
                         .graphicsLayer { rotationZ = rotation }
@@ -260,16 +277,28 @@ private fun CompleteButton(todo: Todo, priorityColor: Color, onToggle: () -> Uni
         label = "complete-settle"
     )
 
-    val fill = when {
-        habit && !checked -> Color.Transparent
-        checked -> colors.accent
-        else -> priorityColor
-    }
-    val glyph = when {
-        checked -> Color.White
-        habit -> colors.accent.copy(alpha = 0.5f)
-        else -> Color.White.copy(alpha = 0.92f)
-    }
+    val fill by animateNexioColor(
+        targetValue = when {
+            habit && !checked -> Color.Transparent
+            checked -> colors.accent
+            else -> priorityColor
+        },
+        durationMillis = 200
+    )
+    val glyph by animateNexioColor(
+        targetValue = when {
+            checked -> Color.White
+            habit -> colors.accent.copy(alpha = 0.5f)
+            else -> Color.White.copy(alpha = 0.92f)
+        },
+        durationMillis = 200
+    )
+    val checkScale by animateFloatAsState(
+        targetValue = if (checked) 1f else 0.86f,
+        animationSpec = if (LocalReduceMotion.current) spring(stiffness = 20000f)
+        else spring(dampingRatio = 0.58f, stiffness = 760f),
+        label = "complete-check-pop"
+    )
 
     Box(
         modifier = Modifier
@@ -300,7 +329,12 @@ private fun CompleteButton(todo: Todo, priorityColor: Color, onToggle: () -> Uni
                 else -> "标记完成"
             },
             tint = glyph,
-            modifier = Modifier.size(20.dp)
+            modifier = Modifier
+                .size(20.dp)
+                .graphicsLayer {
+                    scaleX = checkScale
+                    scaleY = checkScale
+                }
         )
     }
 }
@@ -394,6 +428,17 @@ private fun HabitMeta(todo: Todo) {
 @Composable
 private fun LongTermMeta(todo: Todo) {
     val colors = LocalShuangxuColors.current
+    val reduceMotion = LocalReduceMotion.current
+    // 进度推进与颜色切换做平滑过渡，不直接把宽度硬跳
+    val progress by animateFloatAsState(
+        targetValue = todo.spanProgress.coerceIn(0f, 1f),
+        animationSpec = if (reduceMotion) spring(stiffness = 20000f)
+        else spring(dampingRatio = 0.92f, stiffness = 260f),
+        label = "span-progress"
+    )
+    val barColor by animateNexioColor(
+        targetValue = if (todo.isSpanOverdue) colors.danger else colors.accent
+    )
     Spacer(Modifier.height(4.dp))
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(
@@ -435,10 +480,10 @@ private fun LongTermMeta(todo: Todo) {
     ) {
         Box(
             modifier = Modifier
-                .fillMaxWidth(todo.spanProgress.coerceIn(0f, 1f))
+                .fillMaxWidth(progress)
                 .fillMaxHeight()
                 .clip(RoundedCornerShape(2.dp))
-                .background(if (todo.isSpanOverdue) colors.danger else colors.accent)
+                .background(barColor)
         )
     }
 }

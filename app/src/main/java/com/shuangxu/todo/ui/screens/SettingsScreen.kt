@@ -13,6 +13,8 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,7 +35,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Alarm
 import androidx.compose.material.icons.rounded.BatteryAlert
-import androidx.compose.material.icons.rounded.BlurOn
 import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -70,6 +71,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
@@ -77,15 +79,17 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import android.os.Build
+import com.shuangxu.todo.ui.components.AppleGlassSurface
 import com.shuangxu.todo.ui.components.MiCard
-import com.shuangxu.todo.ui.components.NexioSwitch
-import com.shuangxu.todo.ui.components.glassPageBackdrop
 import com.shuangxu.todo.ui.components.nexioSliderColors
 import com.shuangxu.todo.BuildConfig
 import com.shuangxu.todo.reminder.HabitNotification
 import com.shuangxu.todo.reminder.HabitReminderScheduler
 import com.shuangxu.todo.reminder.TaskReminderScheduler
 import com.shuangxu.todo.ui.theme.LocalReduceMotion
+import com.shuangxu.todo.ui.theme.NexioMotion
+import com.shuangxu.todo.ui.theme.animateNexioColor
+import com.shuangxu.todo.ui.theme.rememberNexioPressScale
 import com.shuangxu.todo.ui.util.SystemNavMode
 import com.shuangxu.todo.ui.util.rememberSystemNav
 import com.shuangxu.todo.ui.theme.LocalShuangxuColors
@@ -151,7 +155,7 @@ fun SettingsScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .glassPageBackdrop(colors.glassChrome)
+            .background(colors.glassChrome)
             .statusBarsPadding()
             .verticalScroll(rememberScrollState())
     ) {
@@ -161,11 +165,23 @@ fun SettingsScreen(
                 .padding(horizontal = 18.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            val backInteraction = remember { MutableInteractionSource() }
+            val backPressed by backInteraction.collectIsPressedAsState()
+            val backScale = rememberNexioPressScale(backInteraction, pressedScale = 0.9f)
+            val backBg by animateNexioColor(
+                targetValue = if (backPressed) colors.miCardAlt else Color.Transparent,
+                durationMillis = 140
+            )
             Box(
                 Modifier
+                    .graphicsLayer {
+                        scaleX = backScale
+                        scaleY = backScale
+                    }
                     .size(40.dp)
                     .clip(CircleShape)
-                    .clickable { onBack() },
+                    .background(backBg)
+                    .clickable(interactionSource = backInteraction, indication = null) { onBack() },
                 contentAlignment = Alignment.Center
             ) {
                 Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "返回", tint = colors.miTextPrimary, modifier = Modifier.size(24.dp))
@@ -177,13 +193,14 @@ fun SettingsScreen(
             )
         }
 
-        MiCard(
+        // 搜索胶囊：与导航栏同款柔光玻璃表面（半透明渐变 + 高光 + 发丝描边 + 轻投影）
+        AppleGlassSurface(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 8.dp)
                 .height(44.dp),
-            radius = 16.dp,
-            color = colors.miSearch
+            radius = 22.dp,
+            glowEnabled = true
         ) {
             Row(
                 modifier = Modifier
@@ -210,7 +227,7 @@ fun SettingsScreen(
 
         Spacer(Modifier.height(10.dp))
 
-        if (hit("个性化 外观 深色模式 主题 组件圆角 导航 柔光玻璃 玻璃 通透")) {
+        if (hit("个性化 外观 深色模式 主题 组件圆角 导航")) {
             Text(
                 "个性化",
                 style = MaterialTheme.typography.titleSmall,
@@ -243,19 +260,36 @@ fun SettingsScreen(
                     ) {
                         THEME_LABELS.forEachIndexed { index, label ->
                             val selected = prefs.themeMode == index
+                            val pillInteraction = remember { MutableInteractionSource() }
+                            val pillScale = rememberNexioPressScale(pillInteraction, pressedScale = 0.95f)
+                            val pillBg by animateNexioColor(
+                                targetValue = if (selected) colors.accent else colors.miCardAlt,
+                                durationMillis = 200
+                            )
+                            val pillText by animateNexioColor(
+                                targetValue = if (selected) Color.White else colors.miTextSecondary,
+                                durationMillis = 200
+                            )
                             Box(
                                 modifier = Modifier
                                     .weight(1f)
                                     .height(38.dp)
+                                    .graphicsLayer {
+                                        scaleX = pillScale
+                                        scaleY = pillScale
+                                    }
                                     .clip(RoundedCornerShape(12.dp))
-                                    .background(if (selected) colors.accent else colors.miCardAlt)
-                                    .clickable { vm.setThemeMode(index) },
+                                    .background(pillBg)
+                                    .clickable(
+                                        interactionSource = pillInteraction,
+                                        indication = null
+                                    ) { vm.setThemeMode(index) },
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
                                     label,
                                     style = MaterialTheme.typography.bodyMedium,
-                                    color = if (selected) Color.White else colors.miTextSecondary,
+                                    color = pillText,
                                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
                                 )
                             }
@@ -289,22 +323,6 @@ fun SettingsScreen(
                         )
                     }
                 }
-                MiSettingRow(
-                    icon = Icons.Rounded.BlurOn,
-                    iconColor = Color(0xFF7B61FF),
-                    title = "柔光玻璃",
-                    subtitle = if (prefs.glassEnabledValue) {
-                        "已开启 · 壁纸柔焦透出卡片与导航"
-                    } else {
-                        "已关闭 · 纯色底仅保留壁纸微着色"
-                    },
-                    trailing = {
-                        NexioSwitch(
-                            checked = prefs.glassEnabledValue,
-                            onCheckedChange = { vm.setGlassEnabled(it) }
-                        )
-                    }
-                )
                 MiSettingRow(
                     icon = Icons.Rounded.Swipe,
                     iconColor = Color(0xFF32ADE6),
@@ -565,7 +583,7 @@ private fun MiGroup(visible: Boolean, index: Int = 0, content: @Composable () ->
     }
     val t by animateFloatAsState(
         targetValue = if (shown) 1f else 0f,
-        animationSpec = if (reduceMotion) tween(0) else tween(320, easing = FastOutSlowInEasing),
+        animationSpec = if (reduceMotion) tween(0) else NexioMotion.tweenSlow,
         label = "groupIn"
     )
     MiCard(
@@ -574,7 +592,11 @@ private fun MiGroup(visible: Boolean, index: Int = 0, content: @Composable () ->
             .padding(horizontal = 16.dp, vertical = 6.dp)
             .graphicsLayer {
                 alpha = t
-                translationY = (1f - t) * 12.dp.toPx()
+                translationY = (1f - t) * 14.dp.toPx()
+                // 入场时从略小尺寸回弹落位，层次更柔和
+                val s = 0.985f + 0.015f * t
+                scaleX = s
+                scaleY = s
             },
         radius = 20.dp
     ) {
@@ -646,6 +668,9 @@ private fun MiSettingRow(
     onClick: (() -> Unit)? = null
 ) {
     val colors = LocalShuangxuColors.current
+    // 图标底：从实心高饱和色块改为同色系的柔和浅染（Nexio 设置项的统一语汇）
+    val chipBg = iconColor.copy(alpha = if (colors.isDark) 0.24f else 0.13f)
+    val chipInk = if (colors.isDark) lerp(iconColor, Color.White, 0.28f) else iconColor
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -656,15 +681,15 @@ private fun MiSettingRow(
         Box(
             Modifier
                 .size(34.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(iconColor),
+                .clip(RoundedCornerShape(11.dp))
+                .background(chipBg),
             contentAlignment = Alignment.Center
         ) {
-            Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(19.dp))
+            Icon(icon, contentDescription = null, tint = chipInk, modifier = Modifier.size(19.dp))
         }
         Spacer(Modifier.width(14.dp))
         Column(modifier = Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.titleMedium, color = colors.miTextPrimary, fontWeight = FontWeight.SemiBold)
+            Text(title, style = MaterialTheme.typography.titleMedium, color = colors.miTextPrimary)
             if (!subtitle.isNullOrBlank()) {
                 Spacer(Modifier.height(3.dp))
                 Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = colors.miTextSecondary)

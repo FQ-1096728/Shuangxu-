@@ -20,17 +20,22 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.shuangxu.todo.ui.theme.LocalShuangxuColors
+import com.shuangxu.todo.ui.theme.animateNexioColor
+import com.shuangxu.todo.ui.theme.rememberNexioPressScale
 import com.shuangxu.todo.ui.util.rememberSystemNav
 
 /**
@@ -52,7 +57,6 @@ fun WideNavRail(
     val colors = LocalShuangxuColors.current
     val haptic = LocalHapticFeedback.current
     val nav = rememberSystemNav()
-    val noRipple = remember { MutableInteractionSource() }
 
     Column(
         modifier = modifier
@@ -65,55 +69,77 @@ fun WideNavRail(
         verticalArrangement = Arrangement.spacedBy(2.dp)
     ) {
         order.forEach { page ->
-            val (icon, label) = pageMeta(page)
-            val active = page == selected
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 8.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(if (active) colors.accentSoft else Color.Transparent)
-                    .clickable(
-                        interactionSource = noRipple,
-                        indication = null
-                    ) {
-                        if (active) return@clickable
-                        if (hapticEnabled) {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            key(page) {
+                val (icon, label) = pageMeta(page)
+                val active = page == selected
+                val itemInteraction = remember { MutableInteractionSource() }
+                val itemScale = rememberNexioPressScale(itemInteraction, pressedScale = 0.94f)
+                val itemBg by animateNexioColor(
+                    targetValue = if (active) colors.accentSoft else Color.Transparent,
+                    durationMillis = 200
+                )
+                val contentColor by animateNexioColor(
+                    targetValue = if (active) colors.accent else colors.textSecondary,
+                    durationMillis = 200
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 8.dp)
+                        .graphicsLayer {
+                            scaleX = itemScale
+                            scaleY = itemScale
                         }
-                        onSelect(page)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(itemBg)
+                        .clickable(
+                            interactionSource = itemInteraction,
+                            indication = null
+                        ) {
+                            if (active) return@clickable
+                            if (hapticEnabled) {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            }
+                            onSelect(page)
+                        }
+                        .padding(vertical = 9.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = label,
+                            tint = contentColor,
+                            modifier = Modifier.size(22.dp)
+                        )
+                        Spacer(Modifier.height(3.dp))
+                        Text(
+                            text = label,
+                            fontSize = 11.sp,
+                            lineHeight = 14.sp,
+                            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                            color = contentColor
+                        )
                     }
-                    .padding(vertical = 9.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = label,
-                        tint = if (active) colors.accent else colors.textSecondary,
-                        modifier = Modifier.size(22.dp)
-                    )
-                    Spacer(Modifier.height(3.dp))
-                    Text(
-                        text = label,
-                        fontSize = 11.sp,
-                        lineHeight = 14.sp,
-                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
-                        color = if (active) colors.accent else colors.textSecondary
-                    )
                 }
             }
         }
 
         Spacer(Modifier.weight(1f))
 
+        val addInteraction = remember { MutableInteractionSource() }
+        val addScale = rememberNexioPressScale(addInteraction, pressedScale = 0.92f)
         Box(
             modifier = Modifier
+                .graphicsLayer {
+                    scaleX = addScale
+                    scaleY = addScale
+                }
                 .size(48.dp)
                 .clip(CircleShape)
                 .background(colors.accent)
                 .clickable(
-                    interactionSource = noRipple,
+                    interactionSource = addInteraction,
                     indication = null
                 ) {
                     if (hapticEnabled) {

@@ -3,6 +3,7 @@ package com.shuangxu.todo.ui.screens
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -38,12 +39,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.shuangxu.todo.data.Todo
 import com.shuangxu.todo.ui.components.EmptyState
 import com.shuangxu.todo.ui.components.TodoItemCard
 import com.shuangxu.todo.ui.theme.LocalShuangxuColors
+import com.shuangxu.todo.ui.theme.animateNexioColor
+import com.shuangxu.todo.ui.theme.rememberNexioPressScale
+import com.shuangxu.todo.ui.util.rememberListBottomInset
 
 /** 「全部」页筛选态：空串代表不筛选 */
 private const val FILTER_ALL = ""
@@ -170,7 +175,7 @@ fun AllTodosScreen(
             else -> LazyColumn(
                 state = listState,
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 14.dp),
+                contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 6.dp, bottom = rememberListBottomInset()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 if (grouped) {
@@ -297,27 +302,46 @@ private fun TagChip(
 ) {
     val colors = LocalShuangxuColors.current
     val shape = RoundedCornerShape(12.dp)
+    val interaction = remember { MutableInteractionSource() }
+    val pressScale = rememberNexioPressScale(interaction, pressedScale = 0.95f)
+    // 选中态切换走色彩过渡 + 按压缩放，比整块瞬间换色更接近 HyperOS 胶囊的手感
+    val background by animateNexioColor(
+        targetValue = if (selected) colors.accent else colors.miCardAlt,
+        durationMillis = 200
+    )
+    val contentColor by animateNexioColor(
+        targetValue = if (selected) Color.White else colors.textPrimary,
+        durationMillis = 200
+    )
+    val countColor by animateNexioColor(
+        targetValue = if (selected) Color.White.copy(alpha = 0.72f) else colors.textTertiary,
+        durationMillis = 200
+    )
     Row(
         modifier = Modifier
+            .graphicsLayer {
+                scaleX = pressScale
+                scaleY = pressScale
+            }
             .height(34.dp)
             .clip(shape)
             // Nexio 筛选胶囊：未选中中性灰、选中实心强调蓝，均不描边
-            .background(if (selected) colors.accent else colors.miCardAlt)
-            .clickable { onClick() }
+            .background(background)
+            .clickable(interactionSource = interaction, indication = null) { onClick() }
             .padding(horizontal = 13.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
             text = text,
             style = MaterialTheme.typography.bodyMedium,
-            color = if (selected) Color.White else colors.textPrimary
+            color = contentColor
         )
         if (count > 0) {
             Spacer(Modifier.width(6.dp))
             Text(
                 text = count.toString(),
                 style = MaterialTheme.typography.labelMedium,
-                color = if (selected) Color.White.copy(alpha = 0.72f) else colors.textTertiary
+                color = countColor
             )
         }
     }
@@ -328,26 +352,40 @@ private fun TagChip(
 private fun GroupToggle(grouped: Boolean, onClick: () -> Unit) {
     val colors = LocalShuangxuColors.current
     val shape = RoundedCornerShape(12.dp)
+    val interaction = remember { MutableInteractionSource() }
+    val pressScale = rememberNexioPressScale(interaction, pressedScale = 0.95f)
+    val background by animateNexioColor(
+        targetValue = if (grouped) colors.accent else colors.miCardAlt,
+        durationMillis = 200
+    )
+    val contentColor by animateNexioColor(
+        targetValue = if (grouped) Color.White else colors.textSecondary,
+        durationMillis = 200
+    )
     Row(
         modifier = Modifier
+            .graphicsLayer {
+                scaleX = pressScale
+                scaleY = pressScale
+            }
             .height(34.dp)
             .clip(shape)
-            .background(if (grouped) colors.accent else colors.miCardAlt)
-            .clickable { onClick() }
+            .background(background)
+            .clickable(interactionSource = interaction, indication = null) { onClick() }
             .padding(horizontal = 11.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(
             imageVector = if (grouped) Icons.Rounded.ViewAgenda else Icons.AutoMirrored.Rounded.Label,
             contentDescription = null,
-            tint = if (grouped) Color.White else colors.textSecondary,
+            tint = contentColor,
             modifier = Modifier.size(16.dp)
         )
         Spacer(Modifier.width(5.dp))
         Text(
             text = if (grouped) "分组" else "标签",
             style = MaterialTheme.typography.labelMedium,
-            color = if (grouped) Color.White else colors.textSecondary,
+            color = contentColor,
             fontWeight = FontWeight.Medium
         )
     }
