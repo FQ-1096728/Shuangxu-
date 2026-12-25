@@ -1,21 +1,28 @@
 import java.util.Properties
 
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+
 plugins {
     id("com.android.application")
-    id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
 android {
     namespace = "com.shuangxu.todo"
-    compileSdk = 35
+    // 与参考项目同批工具链：SoftGlass 0.1.12 编译在 Compose 1.13 / compileSdk 37.1 上
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 1
+        }
+    }
+    buildToolsVersion = "37.0.0"
 
     defaultConfig {
         applicationId = "com.shuangxu.todo"
         minSdk = 26
-        targetSdk = 35
-        versionCode = 43
-        versionName = "v1.4.1"
+        targetSdk = 36
+        versionCode = 49
+        versionName = "v1.4.1-1133"
 
         vectorDrawables {
             useSupportLibrary = true
@@ -62,10 +69,6 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    kotlinOptions {
-        jvmTarget = "17"
-    }
-
     buildFeatures {
         compose = true
         buildConfig = true
@@ -78,13 +81,19 @@ android {
     }
 }
 
-dependencies {
-    implementation("androidx.core:core-ktx:1.13.1")
-    implementation("androidx.activity:activity-compose:1.9.3")
-    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
-    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")
+kotlin {
+    compilerOptions {
+        jvmTarget.set(JvmTarget.JVM_17)
+    }
+}
 
-    val composeBom = platform("androidx.compose:compose-bom:2024.12.01")
+dependencies {
+    implementation("androidx.core:core-ktx:1.19.0")
+    implementation("androidx.activity:activity-compose:1.13.0")
+    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.11.0")
+    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.11.0")
+
+    val composeBom = platform("androidx.compose:compose-bom:2026.12.00")
     implementation(composeBom)
     androidTestImplementation(composeBom)
     implementation("androidx.compose.ui:ui")
@@ -96,6 +105,9 @@ dependencies {
     implementation("androidx.compose.material:material-icons-extended")
 
     implementation("com.google.code.gson:gson:2.11.0")
+
+    // 柔光玻璃渲染引擎：与参考项目 NexioSchedule 同一份库（采样层录制 + RenderEffect 链 + AGSL 着色器）
+    implementation("com.github.HaoZai000.SoftGlass:softglass:0.1.12")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
     debugImplementation("androidx.compose.ui:ui-test-manifest")

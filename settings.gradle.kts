@@ -17,6 +17,13 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
+        // SoftGlass 柔光玻璃引擎（与参考项目 NexioSchedule 同一份库、同一坐标）
+        maven("https://jitpack.io") {
+            content {
+                includeGroup("com.github.HaoZai000.SoftGlass")
+                includeGroup("com.github.HaoZai000")
+            }
+        }
     }
 }
 

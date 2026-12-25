@@ -1,6 +1,7 @@
 package com.shuangxu.todo.ui.components
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.EaseOut
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
@@ -27,25 +28,34 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.List
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.automirrored.rounded.List
 import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -55,15 +65,39 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.util.fastCoerceIn
+import androidx.compose.ui.util.fastRoundToInt
+import androidx.compose.ui.util.lerp
+import com.haooz.softglass.backdrop.GlassBackdrop
+import com.haooz.softglass.backdrop.backdrops.layerBackdrop
+import com.haooz.softglass.backdrop.backdrops.rememberCombinedBackdrop
+import com.haooz.softglass.backdrop.drawBackdrop
+import com.haooz.softglass.backdrop.shadow.Shadow
+import com.haooz.softglass.glass.BarFill
+import com.haooz.softglass.glass.BrightLargeTone
+import com.haooz.softglass.shape.ContinuousCapsule
 import com.shuangxu.todo.data.Pages
+import com.shuangxu.todo.ui.glass.DampedDragAnimation
+import com.shuangxu.todo.ui.glass.isLiveGlassSupported
+import com.shuangxu.todo.ui.glass.liquidLens
+import com.shuangxu.todo.ui.glass.rememberChromeGlassStyle
+import com.shuangxu.todo.ui.glass.rememberGlassBackdrop
+import com.shuangxu.todo.ui.glass.rememberLiveGlassEffects
+import com.shuangxu.todo.ui.theme.LocalHighContrast
 import com.shuangxu.todo.ui.theme.LocalReduceMotion
+import com.shuangxu.todo.ui.theme.LocalReduceTransparency
 import com.shuangxu.todo.ui.theme.LocalShuangxuColors
 import com.shuangxu.todo.ui.util.rememberSystemNav
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import kotlin.math.sign
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.launch
 
 internal fun pageMeta(page: String): Pair<ImageVector, String> = when (page) {
     Pages.TODAY -> Icons.Rounded.WbSunny to "今日"
@@ -73,14 +107,24 @@ internal fun pageMeta(page: String): Pair<ImageVector, String> = when (page) {
     else -> Icons.AutoMirrored.Rounded.List to "页面"
 }
 
+/** 底栏选中滑块液态透镜的 AGSL 程序键（与参考项目 LiquidGlassBottomBar 同一个名字）。 */
+private const val LIQUID_SLIDER_LENS_KEY = "ShuangxuLiquidNavSliderLens"
+
 /**
- * 底部导航栏：功能层玻璃材质。
+ * 底部导航栏：功能层柔光玻璃材质。
  *
  * 布局按栏宽均分格子：格子宽 = (栏宽 - 两端内缩) / 页数，
  * 因此图标、文字、强调块三者永远同一中心线，最后一格也不会顶到胶囊圆角上被裁。
  *
- * 交互只有一条主路径：椭圆强调块是「滑块」，按住它左右拖动即可切页，
- * 松手吸附到最近一页；条目只负责点击。
+ * 玻璃与动效全部照搬参考项目 NexioSchedule 的液态玻璃底栏（LiquidGlassBottomBar）：
+ * - 胶囊：SoftGlass `drawBackdrop` —— 采样列表实时内容，6dp 模糊 + AGSL 柔光着色器（倒角折射、
+ *   方向光、压暗调色），连续胶囊形状裁剪，不画整体投影；
+ * - 选中滑块：独立一层 `drawBackdrop`，采样「页面内容 + 底栏副本」，按压 / 拖动时跑 liquidLens
+ *   液态透镜着色器（10dp 透镜带、14dp 位移、色散随按压进度升起），并叠 3% 压暗 + 白色描边 + 投影；
+ * - 动效：`DampedDragAnimation` 驱动 —— 按住滑块：底栏放大（+16dp/栏宽）、所有 tab 放大到 1.2×、
+ *   滑块弹性放大到 78/56；拖动跟手并带 4dp 惯性摆动；松手带速度吸附到最近一页再回弹。
+ *
+ * 无采样源 / 降低透明度 / 高对比度 / Android 12 以下退回扁平云母底与原拖动逻辑。
  */
 @Composable
 fun DraggableNavBar(
@@ -89,23 +133,21 @@ fun DraggableNavBar(
     onSelect: (String) -> Unit,
     onAdd: () -> Unit,
     hapticEnabled: Boolean = true,
-    backdrop: BackdropState? = null,
+    backdrop: GlassBackdrop? = null,
     modifier: Modifier = Modifier
 ) {
     val colors = LocalShuangxuColors.current
-    val density = LocalDensity.current
-    val haptic = LocalHapticFeedback.current
-    val reduceMotion = LocalReduceMotion.current
+    val reduceTransparency = LocalReduceTransparency.current
+    val highContrast = LocalHighContrast.current
     // 底部让位跟着系统导航方式走：三键条 48dp 是实心区域，手势条只需留呼吸间距。
-    // 用 insets 实测而不是写死 48dp，否则在 24dp 的小屏三键条或手势模式下都会偏。
     val nav = rememberSystemNav()
 
     // NexioUI BottomBarDefaults：胶囊高 56dp、选中滑块上下各内缩 4dp（高 48、圆角 24）。
     val barHeight = 56.dp
-    val pillRadius = 28.dp
 
-    val items = order
-    val selectedIndex = items.indexOf(selected).coerceIn(0, (items.lastIndex).coerceAtLeast(0))
+    val glassActive = backdrop != null &&
+        isLiveGlassSupported() &&
+        !reduceTransparency && !highContrast
 
     Row(
         // 上 12dp 保持原样；下边距 = 系统导航区 + 呼吸间距，导航方式切换后自动生效
@@ -117,192 +159,34 @@ fun DraggableNavBar(
         ),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        AppleGlassSurface(
+        Box(
             modifier = Modifier
                 .weight(1f)
-                .height(barHeight),
-            radius = pillRadius,
-            glowEnabled = true,
-            backdrop = backdrop,
-            blurRadius = 22.dp
+                .height(barHeight)
         ) {
-            BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-                val count = items.size.coerceAtLeast(1)
-                // Nexio CapsuleSlider：滑块上下各内缩 4dp（56 - 8 = 48dp，圆角 24dp），
-                // 横向同样从两端内缩 4dp，每页一格，与胶囊外轮廓等距贴合。
-                val endInset = 4.dp
-                val slotWidth = ((maxWidth - endInset * 2) / count).coerceAtLeast(44.dp)
-                val pillHeight = 48.dp
-                val pillWidth = slotWidth
-                val pillPad = (slotWidth - pillWidth) / 2
-                val pillTop = (barHeight - pillHeight) / 2
-
-                val slotPx = with(density) { slotWidth.toPx() }
-                val pillPadPx = with(density) { pillPad.toPx() }
-                val endInsetPx = with(density) { endInset.toPx() }
-                val pillWidthPx = with(density) { pillWidth.toPx() }
-                val pillHeightPx = with(density) { pillHeight.toPx() }
-                val pillTopPx = with(density) { pillTop.toPx() }
-
-                // 强调块位置 = 动画基准位 basePos + 拖动偏移 dragX（都用 px）。
-                // 拖动期间只写 dragX（手势作用域是受限挂起上下文，不能直接调 snapTo），
-                // 松手后再把偏移并回基准位，并吸附到目标页。
-                val basePos = remember(slotPx) { Animatable(selectedIndex * slotPx) }
-                var dragX by remember { mutableFloatStateOf(0f) }
-                var dragging by remember { mutableStateOf(false) }
-                var hapticIndex by remember { mutableIntStateOf(selectedIndex) }
-                val maxIndex = items.lastIndex.coerceAtLeast(0)
-
-                LaunchedEffect(selectedIndex, slotPx, dragging) {
-                    if (!dragging) {
-                        if (dragX != 0f) {
-                            basePos.snapTo(basePos.value + dragX)
-                            dragX = 0f
-                        }
-                        basePos.animateTo(
-                            targetValue = selectedIndex * slotPx,
-                            animationSpec = if (reduceMotion) snap() else spring(dampingRatio = 1f, stiffness = 420f)
-                        )
-                    }
-                }
-
-                val lift by animateFloatAsState(
-                    targetValue = if (dragging) 1.04f else 1f,
-                    animationSpec = spring(dampingRatio = 1f, stiffness = 900f),
-                    label = "nav-pill-lift"
+            if (glassActive) {
+                LiquidGlassNavPill(
+                    items = order,
+                    selected = selected,
+                    onSelect = onSelect,
+                    backdrop = backdrop!!,
+                    hapticEnabled = hapticEnabled,
+                    barHeight = barHeight
                 )
-                // 选中页切换时强调块轻轻鼓一下再回落，给出明确的「落位」反馈
-                val pillPulse = remember { Animatable(1f) }
-                LaunchedEffect(selectedIndex) {
-                    if (reduceMotion) {
-                        pillPulse.snapTo(1f)
-                    } else {
-                        pillPulse.snapTo(1.06f)
-                        pillPulse.animateTo(
-                            targetValue = 1f,
-                            animationSpec = spring(dampingRatio = 0.72f, stiffness = 520f)
-                        )
-                    }
-                }
-
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .pointerInput(items, selectedIndex, slotPx) {
-                            awaitEachGesture {
-                                val down = awaitFirstDown(
-                                    requireUnconsumed = false,
-                                    pass = PointerEventPass.Initial
-                                )
-                                // 命中区跟着强调块实时移动：任意一页上都能按住拖动
-                                val pillLeft = endInsetPx + basePos.value + dragX + pillPadPx
-                                val onPill = down.position.x in pillLeft..(pillLeft + pillWidthPx) &&
-                                    down.position.y in pillTopPx..(pillTopPx + pillHeightPx)
-                                if (!onPill) return@awaitEachGesture
-
-                                // 吞掉这次按下，避免条目自己也进入按压/点击流程
-                                down.consume()
-                                dragging = true
-                                hapticIndex = ((basePos.value + dragX) / slotPx)
-                                    .roundToInt()
-                                    .coerceIn(0, maxIndex)
-
-                                val startX = down.position.x
-                                var lastX = startX
-                                var moved = false
-
-                                while (true) {
-                                    val event = awaitPointerEvent(PointerEventPass.Main)
-                                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                                    if (!change.pressed) {
-                                        change.consume()
-                                        break
-                                    }
-                                    val dx = change.position.x - lastX
-                                    lastX = change.position.x
-                                    if (!moved && abs(change.position.x - startX) > viewConfiguration.touchSlop) {
-                                        moved = true
-                                    }
-                                    if (moved) {
-                                        change.consume()
-                                        // 拖动范围锁在首尾两页之间
-                                        dragX = (dragX + dx).coerceIn(
-                                            -basePos.value,
-                                            maxIndex * slotPx - basePos.value
-                                        )
-                                        val nearest = ((basePos.value + dragX) / slotPx)
-                                            .roundToInt()
-                                            .coerceIn(0, maxIndex)
-                                        if (nearest != hapticIndex) {
-                                            hapticIndex = nearest
-                                            if (hapticEnabled) {
-                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                            }
-                                        }
-                                    }
-                                }
-
-                                dragging = false
-                                if (moved) {
-                                    val target = ((basePos.value + dragX) / slotPx)
-                                        .roundToInt()
-                                        .coerceIn(0, maxIndex)
-                                    items.getOrNull(target)?.let { if (it != selected) onSelect(it) }
-                                }
-                            }
-                        }
-                ) {
-                    // 椭圆强调块（画在条目下层）
-                    Box(
-                        modifier = Modifier
-                            .offset {
-                                IntOffset(
-                                    x = (endInsetPx + basePos.value + dragX + pillPadPx).roundToInt(),
-                                    y = pillTop.roundToPx()
-                                )
-                            }
-                            .size(pillWidth, pillHeight)
-                            .graphicsLayer {
-                                scaleX = lift * pillPulse.value
-                                scaleY = lift * pillPulse.value
-                            }
-                            .clip(RoundedCornerShape(pillHeight / 2))
-                            // 选中滑块：半透明白色同心胶囊 + 白色描边，叠在模糊玻璃底栏上更有层次
-                            .background(
-                                Color.White.copy(alpha = if (colors.isDark) 0.12f else 0.38f),
-                                RoundedCornerShape(pillHeight / 2)
-                            )
-                            .border(
-                                1.dp,
-                                Color.White.copy(alpha = if (colors.isDark) 0.20f else 0.70f),
-                                RoundedCornerShape(pillHeight / 2)
-                            )
-                    )
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(horizontal = endInset),
-                        horizontalArrangement = Arrangement.Start
-                    ) {
-                        items.forEach { page ->
-                            val (icon, label) = pageMeta(page)
-                            NavItem(
-                                label = label,
-                                icon = icon,
-                                selected = page == selected,
-                                slotWidth = slotWidth,
-                                onClick = { onSelect(page) }
-                            )
-                        }
-                    }
-                }
+            } else {
+                MicaNavPill(
+                    items = order,
+                    selected = selected,
+                    onSelect = onSelect,
+                    hapticEnabled = hapticEnabled,
+                    barHeight = barHeight
+                )
             }
         }
 
         Spacer(Modifier.width(10.dp))
 
-        // 圆形添加按钮：Nexio 底栏右侧独立 56dp 圆钮，与胶囊同高
+        // 圆形添加按钮：Nexio 底栏右侧独立 56dp 圆钮，与胶囊同高（同一套 SoftGlass 表面）
         val addInteraction = remember { MutableInteractionSource() }
         AppleGlassSurface(
             modifier = Modifier
@@ -312,7 +196,9 @@ fun DraggableNavBar(
             glowEnabled = true,
             interactionSource = addInteraction,
             backdrop = backdrop,
-            blurRadius = 22.dp
+            blurRadius = 6.dp,
+            shaderKey = "shuangxu_nav_add_circle",
+            capsule = true,
         ) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Icon(
@@ -320,6 +206,470 @@ fun DraggableNavBar(
                     contentDescription = "添加待办",
                     tint = colors.textPrimary,
                     modifier = Modifier.size(24.dp)
+                )
+            }
+        }
+    }
+}
+
+/**
+ * 液态玻璃底栏胶囊：与参考项目 LiquidGlassBottomBar 同构。
+ */
+@Composable
+private fun LiquidGlassNavPill(
+    items: List<String>,
+    selected: String,
+    onSelect: (String) -> Unit,
+    backdrop: GlassBackdrop,
+    hapticEnabled: Boolean,
+    barHeight: Dp
+) {
+    val colors = LocalShuangxuColors.current
+    val density = LocalDensity.current
+    val haptic = LocalHapticFeedback.current
+
+    val count = items.size.coerceAtLeast(1)
+    val maxIndex = (count - 1).coerceAtLeast(0)
+    val selectedIndex = items.indexOf(selected).coerceIn(0, maxIndex)
+    val latestSelectedPage by rememberUpdatedState(selected)
+    val latestItems by rememberUpdatedState(items)
+
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        // 滑块上下各内缩 4dp（56 - 8 = 48dp，圆角 24dp），横向每页一格，与胶囊外轮廓等距贴合
+        val endInset = 4.dp
+        val slotWidth = ((maxWidth - endInset * 2) / count).coerceAtLeast(44.dp)
+        val sliderHeight = barHeight - 8.dp
+        val slotPx = with(density) { slotWidth.toPx() }
+        val endInsetPx = with(density) { endInset.toPx() }
+        val barWidthPx = with(density) { maxWidth.toPx() }
+
+        val shapeBlock: () -> Shape = remember { { ContinuousCapsule() } }
+        val style = rememberChromeGlassStyle(
+            isDark = colors.isDark,
+            tone = BrightLargeTone,
+            fill = BarFill
+        )
+        // 栏玻璃：6dp 模糊 + 实时柔光着色器（与参考 barEffects 同一条链）
+        val barEffects = rememberLiveGlassEffects(
+            style = style,
+            key = "shuangxu_nav_bar_glass",
+            blurRadius = 6.dp
+        )
+        // 滑块采样源 = 页面内容 + 底栏副本（参考 rememberCombinedBackdrop(backdrop, tabsBackdrop)）
+        val tabsBackdrop = rememberGlassBackdrop()
+        val sliderBackdrop = rememberCombinedBackdrop(backdrop, tabsBackdrop)
+
+        val animationScope = rememberCoroutineScope()
+        val latestSelected by rememberUpdatedState(selectedIndex)
+        var currentIndex by remember(count) {
+            mutableIntStateOf(latestSelected.coerceIn(0, maxIndex))
+        }
+        // 按压缩放比：滑块 78/56、底栏 +16dp/栏宽、tab 1 → 1.2（参考原值）
+        val pressedScale = 78f / 56f
+        // onDrag 里读的格子宽用状态持有，避免闭包捕获首帧值
+        val slotPxState = remember { mutableFloatStateOf(slotPx) }
+        slotPxState.floatValue = slotPx
+
+        val offsetAnimation = remember { Animatable(0f) }
+        // 拖动惯性摆动：4dp × 偏移比例 × EaseOut，参考 panelOffset
+        val panelOffset by remember(density, barWidthPx) {
+            derivedStateOf {
+                val fraction = (offsetAnimation.value / barWidthPx.coerceAtLeast(1f)).fastCoerceIn(-1f, 1f)
+                with(density) { 4.dp.toPx() * fraction.sign * EaseOut.transform(abs(fraction)) }
+            }
+        }
+
+        val dampedDragAnimation = remember(animationScope, count) {
+            DampedDragAnimation(
+                animationScope = animationScope,
+                initialValue = latestSelected.coerceIn(0, maxIndex).toFloat(),
+                valueRange = 0f..maxIndex.toFloat(),
+                visibilityThreshold = 0.001f,
+                initialScale = 1f,
+                pressedScale = pressedScale,
+                onDragStarted = {},
+                onDragStopped = {
+                    val targetIndex = targetValue.fastRoundToInt().fastCoerceIn(0, maxIndex)
+                    currentIndex = targetIndex
+                    animateToValue(targetIndex.toFloat())
+                    animationScope.launch {
+                        offsetAnimation.animateTo(0f, spring(1f, 300f, 0.5f))
+                    }
+                },
+                onDrag = { _, dragAmount ->
+                    updateValue(
+                        (targetValue + dragAmount.x / slotPxState.floatValue.coerceAtLeast(1f))
+                            .fastCoerceIn(0f, maxIndex.toFloat())
+                    )
+                    animationScope.launch {
+                        offsetAnimation.snapTo(offsetAnimation.value + dragAmount.x)
+                    }
+                }
+            )
+        }
+
+        // 外部选中变化（点 tab / 横滑翻页）→ 只同步滑块目标
+        LaunchedEffect(count) {
+            snapshotFlow { latestSelected }
+                .collectLatest { index -> currentIndex = index.coerceIn(0, maxIndex) }
+        }
+        // 拖动落点 / 选中变化 → 滑块弹性滑到目标并回调 onSelect
+        LaunchedEffect(dampedDragAnimation) {
+            snapshotFlow { currentIndex }
+                .drop(1)
+                .collectLatest { index ->
+                    dampedDragAnimation.animateToValue(index.toFloat())
+                    val page = latestItems.getOrNull(index)
+                    if (page != null && page != latestSelectedPage) {
+                        if (hapticEnabled) {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        }
+                        onSelect(page)
+                    }
+                }
+        }
+
+        val pressProgress: () -> Float = remember(dampedDragAnimation) {
+            { dampedDragAnimation.pressProgress }
+        }
+        // 底栏（副本与可见栏共用）：按压时整块放大 1 + 16dp / 栏宽
+        val barLayerBlock: androidx.compose.ui.graphics.GraphicsLayerScope.() -> Unit =
+            remember(dampedDragAnimation) {
+                {
+                    val progress = dampedDragAnimation.pressProgress
+                    val scale = lerp(1f, 1f + 16.dp.toPx() / size.width.coerceAtLeast(1f), progress)
+                    scaleX = scale
+                    scaleY = scale
+                }
+            }
+
+        // ① 录制副本：与可见胶囊同位置同内容（玻璃 + 图标），供滑块透镜采样；
+        //    被可见胶囊完全盖住，用户看不到它。
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer { translationX = panelOffset }
+                .layerBackdrop(tabsBackdrop, alwaysRecord = true)
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .drawBackdrop(
+                        backdrop = backdrop,
+                        shape = shapeBlock,
+                        effects = barEffects,
+                        shadow = null,
+                        layerBlock = barLayerBlock,
+                    )
+            )
+            NavTabsRow(
+                items = items,
+                selected = selected,
+                slotWidth = slotWidth,
+                endInset = endInset,
+                pressScale = pressProgress,
+                animateSelection = false,
+                onSelect = onSelect,
+            )
+        }
+
+        // ② 可见胶囊：玻璃按压时微微放大，图标保持图标层自己的缩放
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer { translationX = panelOffset }
+                .drawBackdrop(
+                    backdrop = backdrop,
+                    shape = shapeBlock,
+                    effects = barEffects,
+                    shadow = null,
+                    layerBlock = barLayerBlock,
+                )
+                .padding(horizontal = endInset),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            items.forEach { page ->
+                val (icon, label) = pageMeta(page)
+                val isSelected = page == selected
+                NavItem(
+                    label = label,
+                    icon = icon,
+                    selected = isSelected,
+                    slotWidth = slotWidth,
+                    barPressScale = pressProgress,
+                    onClick = { if (!isSelected) onSelect(page) }
+                )
+            }
+        }
+
+        // ③ 选中滑块：采样 combined(内容, 底栏副本)，按压时跑液态透镜 + 色散
+        val sliderModifier = Modifier
+            .offset(y = endInset)
+            .graphicsLayer {
+                translationX = endInsetPx + dampedDragAnimation.value * slotPx + panelOffset
+            }
+            .then(dampedDragAnimation.modifier)
+            .drawBackdrop(
+                backdrop = sliderBackdrop,
+                shape = shapeBlock,
+                effects = {
+                    val progress = dampedDragAnimation.pressProgress
+                    liquidLens(
+                        key = LIQUID_SLIDER_LENS_KEY,
+                        heightPx = 10f * density.density * progress,
+                        amountPx = 14f * density.density * progress,
+                        dispersion = progress,
+                    )
+                },
+                shadow = {
+                    val progress = dampedDragAnimation.pressProgress
+                    if (progress > 0.001f) {
+                        Shadow(
+                            radius = 14.dp,
+                            offset = DpOffset(0.dp, 4.dp),
+                            color = Color.Black.copy(alpha = 0.16f * progress),
+                        )
+                    } else null
+                },
+                layerBlock = {
+                    scaleX = dampedDragAnimation.scaleX
+                    scaleY = dampedDragAnimation.scaleY
+                    val velocity = dampedDragAnimation.velocity / 10f
+                    scaleX /= 1f - (velocity * 0.75f).fastCoerceIn(-0.2f, 0.2f)
+                    scaleY *= 1f - (velocity * 0.25f).fastCoerceIn(-0.2f, 0.2f)
+                },
+                onDrawSurface = {
+                    val progress = dampedDragAnimation.pressProgress
+                    drawRect(
+                        if (!colors.isDark) Color.Black.copy(alpha = 0.06f)
+                        else Color.White.copy(alpha = 0.10f),
+                        alpha = 1f - progress,
+                    )
+                    drawRect(Color.Black.copy(alpha = 0.03f * progress))
+                },
+            )
+            // 滑块描边：浅色模式白色描边，只在长按 / 拖动（pressProgress > 0）时出现
+            .sliderBorder(
+                width = 1.2.dp,
+                color = if (!colors.isDark) Color.White else Color.Gray,
+                progress = pressProgress,
+                shape = ContinuousCapsule(),
+            )
+            .size(width = slotWidth, height = sliderHeight)
+
+        Box(sliderModifier)
+    }
+}
+
+/**
+ * 底栏图标行（副本与可见胶囊共用同一套几何）：图标与文字由「未选中 55% → 选中 92%」连续变化；
+ * 按住滑块时整行随底栏一起放大到 1.2×（参考 LocalLiquidBottomTabScale）。
+ */
+@Composable
+private fun NavTabsRow(
+    items: List<String>,
+    selected: String,
+    slotWidth: Dp,
+    endInset: Dp,
+    pressScale: () -> Float,
+    animateSelection: Boolean,
+    onSelect: (String) -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = endInset),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        items.forEach { page ->
+            val (icon, label) = pageMeta(page)
+            NavItem(
+                label = label,
+                icon = icon,
+                selected = page == selected,
+                slotWidth = slotWidth,
+                barPressScale = pressScale,
+                animateSelection = animateSelection,
+                onClick = { onSelect(page) }
+            )
+        }
+    }
+}
+
+/**
+ * 菜单栏云母回退（无采样源 / 降低透明度 / 高对比度 / Android 12 以下）：
+ * 与 v1.4.0 一致 —— 静态实色胶囊 + 半透明白色滑块 + 原拖动手势。
+ */
+@Composable
+private fun MicaNavPill(
+    items: List<String>,
+    selected: String,
+    onSelect: (String) -> Unit,
+    hapticEnabled: Boolean,
+    barHeight: Dp
+) {
+    val colors = LocalShuangxuColors.current
+    val density = LocalDensity.current
+    val haptic = LocalHapticFeedback.current
+    val reduceMotion = LocalReduceMotion.current
+    val selectedIndex = items.indexOf(selected).coerceIn(0, (items.lastIndex).coerceAtLeast(0))
+
+    AppleGlassSurface(
+        modifier = Modifier
+            .fillMaxSize()
+            .height(barHeight),
+        radius = 28.dp,
+        glowEnabled = true,
+        backdrop = null,
+        capsule = true,
+    ) {
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            val count = items.size.coerceAtLeast(1)
+            val endInset = 4.dp
+            val slotWidth = ((maxWidth - endInset * 2) / count).coerceAtLeast(44.dp)
+            val pillHeight = 48.dp
+            val pillTop = (barHeight - pillHeight) / 2
+
+            val slotPx = with(density) { slotWidth.toPx() }
+            val endInsetPx = with(density) { endInset.toPx() }
+            val pillHeightPx = with(density) { pillHeight.toPx() }
+            val pillTopPx = with(density) { pillTop.toPx() }
+            val barWidthPx = with(density) { maxWidth.toPx() }
+
+            val basePos = remember(slotPx) { Animatable(selectedIndex * slotPx) }
+            var dragX by remember { mutableFloatStateOf(0f) }
+            var dragging by remember { mutableStateOf(false) }
+            var hapticIndex by remember { mutableIntStateOf(selectedIndex) }
+            val maxIndex = items.lastIndex.coerceAtLeast(0)
+
+            LaunchedEffect(selectedIndex, slotPx, dragging) {
+                if (!dragging) {
+                    if (dragX != 0f) {
+                        basePos.snapTo(basePos.value + dragX)
+                        dragX = 0f
+                    }
+                    basePos.animateTo(
+                        targetValue = selectedIndex * slotPx,
+                        animationSpec = if (reduceMotion) snap() else spring(dampingRatio = 1f, stiffness = 420f)
+                    )
+                }
+            }
+
+            val lift by animateFloatAsState(
+                targetValue = if (dragging) 1.04f else 1f,
+                animationSpec = spring(dampingRatio = 1f, stiffness = 900f),
+                label = "nav-pill-lift"
+            )
+            val pillPulse = remember { Animatable(1f) }
+            LaunchedEffect(selectedIndex) {
+                if (reduceMotion) {
+                    pillPulse.snapTo(1f)
+                } else {
+                    pillPulse.snapTo(1.06f)
+                    pillPulse.animateTo(
+                        targetValue = 1f,
+                        animationSpec = spring(dampingRatio = 0.72f, stiffness = 520f)
+                    )
+                }
+            }
+
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .pointerInput(items, selectedIndex, slotPx) {
+                        awaitEachGesture {
+                            val down = awaitFirstDown(
+                                requireUnconsumed = false,
+                                pass = PointerEventPass.Initial
+                            )
+                            val pillLeft = endInsetPx + basePos.value + dragX
+                            val onPill = down.position.x in pillLeft..(pillLeft + slotPx) &&
+                                down.position.y in pillTopPx..(pillTopPx + pillHeightPx)
+                            if (!onPill) return@awaitEachGesture
+
+                            down.consume()
+                            dragging = true
+                            hapticIndex = ((basePos.value + dragX) / slotPx)
+                                .roundToInt()
+                                .coerceIn(0, maxIndex)
+
+                            val startX = down.position.x
+                            var lastX = startX
+                            var moved = false
+
+                            while (true) {
+                                val event = awaitPointerEvent(PointerEventPass.Main)
+                                val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                if (!change.pressed) {
+                                    change.consume()
+                                    break
+                                }
+                                val dx = change.position.x - lastX
+                                lastX = change.position.x
+                                if (!moved && abs(change.position.x - startX) > viewConfiguration.touchSlop) {
+                                    moved = true
+                                }
+                                if (moved) {
+                                    change.consume()
+                                    dragX = (dragX + dx).coerceIn(
+                                        -basePos.value,
+                                        maxIndex * slotPx - basePos.value
+                                    )
+                                    val nearest = ((basePos.value + dragX) / slotPx)
+                                        .roundToInt()
+                                        .coerceIn(0, maxIndex)
+                                    if (nearest != hapticIndex) {
+                                        hapticIndex = nearest
+                                        if (hapticEnabled) {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        }
+                                    }
+                                }
+                            }
+
+                            dragging = false
+                            if (moved) {
+                                val target = ((basePos.value + dragX) / slotPx)
+                                    .roundToInt()
+                                    .coerceIn(0, maxIndex)
+                                items.getOrNull(target)?.let { if (it != selected) onSelect(it) }
+                            }
+                        }
+                    }
+            ) {
+                Box(
+                    modifier = Modifier
+                        .offset {
+                            IntOffset(
+                                x = (endInsetPx + basePos.value + dragX).roundToInt(),
+                                y = pillTop.roundToPx()
+                            )
+                        }
+                        .size(width = slotWidth, height = pillHeight)
+                        .graphicsLayer {
+                            scaleX = lift * pillPulse.value
+                            scaleY = lift * pillPulse.value
+                        }
+                        .clip(RoundedCornerShape(pillHeight / 2))
+                        .background(
+                            Color.White.copy(alpha = if (colors.isDark) 0.12f else 0.38f),
+                            RoundedCornerShape(pillHeight / 2)
+                        )
+                        .border(
+                            1.dp,
+                            Color.White.copy(alpha = if (colors.isDark) 0.20f else 0.70f),
+                            RoundedCornerShape(pillHeight / 2)
+                        )
+                )
+
+                NavTabsRow(
+                    items = items,
+                    selected = selected,
+                    slotWidth = slotWidth,
+                    endInset = endInset,
+                    pressScale = { 1f },
+                    animateSelection = true,
+                    onSelect = onSelect,
                 )
             }
         }
@@ -336,7 +686,9 @@ private fun NavItem(
     icon: ImageVector,
     selected: Boolean,
     slotWidth: Dp,
-    onClick: () -> Unit
+    barPressScale: () -> Float,
+    onClick: () -> Unit,
+    animateSelection: Boolean = true,
 ) {
     val colors = LocalShuangxuColors.current
     val reduceMotion = LocalReduceMotion.current
@@ -351,7 +703,7 @@ private fun NavItem(
     // Nexio 底栏：图标与文字由「未选中 55% → 选中 92%」连续变化，选中图标同步放大到 1.0
     val selectProgress by animateFloatAsState(
         targetValue = if (selected) 1f else 0f,
-        animationSpec = if (reduceMotion) snap()
+        animationSpec = if (reduceMotion || !animateSelection) snap()
         else spring(dampingRatio = 0.86f, stiffness = 520f),
         label = "nav-item-select"
     )
@@ -364,8 +716,10 @@ private fun NavItem(
             .width(slotWidth)
             .fillMaxHeight()
             .graphicsLayer {
-                scaleX = pressScale
-                scaleY = pressScale
+                // 条目自身按压 0.94，叠加底栏按压时的整排放大（1 → 1.2，参考 LocalLiquidBottomTabScale）
+                val scale = pressScale * lerp(1f, 1.2f, barPressScale())
+                scaleX = scale
+                scaleY = scale
             }
             .clickable(interactionSource = interaction, indication = null) { onClick() },
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -398,4 +752,24 @@ private fun NavItem(
             color = glyph.copy(alpha = glyphAlpha)
         )
     }
+}
+
+/**
+ * 只能在绘制期读进度的描边：静态 alpha 的 `Modifier.border` 没法跟着按压渐显（参考 sliderBorder）。
+ */
+private fun Modifier.sliderBorder(
+    width: Dp,
+    color: Color,
+    progress: () -> Float,
+    shape: Shape,
+): Modifier = drawWithContent {
+    drawContent()
+    val alpha = 0.5f * progress()
+    if (alpha <= 0.001f) return@drawWithContent
+    val path = when (val outline = shape.createOutline(size, layoutDirection, this)) {
+        is Outline.Generic -> outline.path
+        is Outline.Rounded -> Path().apply { addRoundRect(outline.roundRect) }
+        is Outline.Rectangle -> Path().apply { addRect(outline.rect) }
+    }
+    drawPath(path, color = color, alpha = alpha, style = Stroke(width.toPx()))
 }
