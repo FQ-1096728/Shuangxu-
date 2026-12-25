@@ -24,15 +24,18 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -57,6 +60,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -74,8 +78,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -84,10 +91,13 @@ import com.shuangxu.todo.data.Pages
 import com.shuangxu.todo.viewmodel.UpdateViewModel
 import com.shuangxu.todo.data.Todo
 import com.shuangxu.todo.ui.components.DraggableNavBar
+import com.shuangxu.todo.ui.components.SoftGlassTopChrome
 import com.shuangxu.todo.ui.components.GlassTier
 import com.shuangxu.todo.ui.components.TodoActionMenu
 import com.shuangxu.todo.ui.components.UpdatePromptDialog
 import com.shuangxu.todo.ui.components.WideNavRail
+import com.shuangxu.todo.ui.components.backdropSource
+import com.shuangxu.todo.ui.components.rememberBackdropState
 import com.shuangxu.todo.ui.components.softGlass
 import com.shuangxu.todo.ui.theme.LocalReduceMotion
 import com.shuangxu.todo.ui.theme.LocalShuangxuColors
@@ -96,6 +106,7 @@ import com.shuangxu.todo.ui.theme.ShuangxuColors
 import com.shuangxu.todo.ui.theme.animateNexioColor
 import com.shuangxu.todo.ui.theme.rememberNexioPressScale
 import com.shuangxu.todo.ui.util.LocalFloatingNavBar
+import com.shuangxu.todo.ui.util.rememberListBottomInset
 import com.shuangxu.todo.util.formatFullDate
 import com.shuangxu.todo.viewmodel.MainViewModel
 import com.shuangxu.todo.viewmodel.TutorialViewModel
@@ -346,6 +357,19 @@ fun HomeScreen(vm: MainViewModel, addRequests: Int = 0) {
         showAdd = true
     }
 
+    // 柔光玻璃的背景采样源：顶栏与底部导航胶囊都实时模糊这层记录下来的内容
+    val backdrop = rememberBackdropState()
+
+    // 顶栏浮层高度（含状态栏，不含今日页排序行）：各内容页的顶部留白；
+    // 首帧先用估算值（状态栏 + 标题区），实测后校正，避免出现一帧跳动
+    val density = LocalDensity.current
+    var baseChromePx by remember { mutableIntStateOf(0) }
+    val fallbackChrome = with(density) {
+        WindowInsets.statusBars.getTop(density).toDp() + 88.dp
+    }
+    val chromeInset: Dp = if (baseChromePx > 0) with(density) { baseChromePx.toDp() } else fallbackChrome
+    val todayPageActive = !notesMode && prefs.navOrder.getOrNull(pagerState.currentPage) == Pages.TODAY
+
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
@@ -378,32 +402,9 @@ fun HomeScreen(vm: MainViewModel, addRequests: Int = 0) {
                 // 背景是纯色底面：不再铺径向光晕 / 渐变 / 颗粒，玻璃的层次全靠描边、高光与投影
                 .then(if (menuTodo != null || promptOn || showAdd) Modifier.blur(if (promptOn) 18.dp else 14.dp) else Modifier)
     ) {
-            Column(modifier = Modifier.fillMaxSize()) {
-                HomeTopBar(
-                    subtitle = formatFullDate(System.currentTimeMillis()),
-                    progress = if (notesMode) "共 ${notes.size} 条笔记"
-                    else "已完成 $progressDone/${progressTodos.size}",
-                    notesMode = notesMode,
-                    onToggleMode = { notesMode = !notesMode },
-                    onSettings = { openSettings() }
-                )
-
-                // 自动检查到新版时的一行提示；点开是弹窗，点「稍后」就不再出现，直到下次手动检查
-                AnimatedVisibility(
-                    visible = updateState.showBanner,
-                    enter = expandVertically(animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing)) +
-                        fadeIn(animationSpec = NexioMotion.tweenMedium),
-                    exit = shrinkVertically(animationSpec = tween(durationMillis = 140, easing = FastOutSlowInEasing)) +
-                        fadeOut(animationSpec = NexioMotion.tweenFast)
-                ) {
-                    UpdateBanner(
-                        version = updateState.info?.versionName.orEmpty(),
-                        onOpen = { updateVm.openPrompt() },
-                        onDismiss = { updateVm.dismissBanner() }
-                    )
-                }
-
-                Box(modifier = Modifier.weight(1f)) {
+            // 内容层铺满整屏（含状态栏下方），顶栏以柔光玻璃浮在其上；
+            // 滚动内容从玻璃下穿过并被实时模糊，这就是「透明柔光」的来源。
+            Box(modifier = Modifier.fillMaxSize()) {
                 // 「霜序」（待办）与「霜记」（笔记）两套视图互斥淡入淡出。
                 // 用 AnimatedVisibility 而不是叠两层改 alpha：不可见时会被移出组合，
                 // 底层列表既不会被误触，也不会白占一层绘制。
@@ -421,40 +422,26 @@ fun HomeScreen(vm: MainViewModel, addRequests: Int = 0) {
                         selected = selectedPage,
                         onSelect = { selectPage(it) },
                         onAdd = { addNewTodo() },
-                        hapticEnabled = prefs.hapticFeedback
+                        hapticEnabled = prefs.hapticFeedback,
+                        modifier = Modifier.padding(top = chromeInset)
                     )
                 }
                 Box(modifier = Modifier
                     .weight(1f)
                     .fillMaxHeight()) {
+                // 玻璃采样源：只录列表内容（铺到顶栏下方）；导航胶囊是兄弟节点，不参与录制
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .backdropSource(backdrop)
+                        .background(colors.background)
+                ) {
                 HorizontalPager(
                     state = pagerState,
                     modifier = Modifier.fillMaxSize()
                 ) { pageIndex ->
-                    // 页面切换过渡：滑动时离屏页面轻微缩小、淡出，形成前后层次；
-                    // 只改绘制变换，不动布局尺寸
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .graphicsLayer {
-                                if (!reduceMotion) {
-                                    val offset = ((pagerState.currentPage - pageIndex) +
-                                        pagerState.currentPageOffsetFraction).coerceIn(-1f, 1f)
-                                    val d = if (offset < 0f) -offset else offset
-                                    val s = 1f - 0.035f * d
-                                    scaleX = s
-                                    scaleY = s
-                                    alpha = 1f - 0.35f * d
-                                }
-                            }
-                    ) {
                     when (prefs.navOrder.getOrNull(pageIndex)) {
                         Pages.TODAY -> CenteredContent(wide) {
-                        Column(modifier = Modifier.fillMaxSize()) {
-                        TodaySortBar(
-                            mode = todaySort,
-                            onSelect = { vm.setTodaySortMode(it) }
-                        )
                         TodoListScreen(
                             todos = todayTodos,
                             sections = todaySections,
@@ -464,9 +451,15 @@ fun HomeScreen(vm: MainViewModel, addRequests: Int = 0) {
                             onEdit = { openEditor(it) },
                             onDuplicate = { vm.duplicate(it.id) },
                             onDelete = { vm.delete(it.id) },
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier.fillMaxSize(),
+                            // 顶栏浮层（+ 今日排序行 30dp）之下开始：首条位置与旧版一致，列表可滚到玻璃下
+                            contentPadding = PaddingValues(
+                                start = 20.dp,
+                                end = 20.dp,
+                                top = chromeInset + 38.dp,
+                                bottom = rememberListBottomInset()
+                            )
                         )
-                        }
                         }
                         Pages.ALL -> CenteredContent(wide) {
                         AllTodosScreen(
@@ -476,7 +469,8 @@ fun HomeScreen(vm: MainViewModel, addRequests: Int = 0) {
                             onLongClick = { menuTodo = it },
                             onEdit = { openEditor(it) },
                             onDuplicate = { vm.duplicate(it.id) },
-                            onDelete = { vm.delete(it.id) }
+                            onDelete = { vm.delete(it.id) },
+                            modifier = Modifier.padding(top = chromeInset)
                         )
                         }
                         Pages.DONE -> CenteredContent(wide) {
@@ -487,7 +481,8 @@ fun HomeScreen(vm: MainViewModel, addRequests: Int = 0) {
                             onLongClick = { menuTodo = it },
                             onEdit = { openEditor(it) },
                             onDuplicate = { vm.duplicate(it.id) },
-                            onDelete = { vm.delete(it.id) }
+                            onDelete = { vm.delete(it.id) },
+                            modifier = Modifier.padding(top = chromeInset)
                         )
                         }
                         Pages.CALENDAR -> CalendarScreen(
@@ -496,21 +491,23 @@ fun HomeScreen(vm: MainViewModel, addRequests: Int = 0) {
                             onLongClick = { menuTodo = it },
                             onEdit = { openEditor(it) },
                             onDuplicate = { vm.duplicate(it.id) },
-                            onDelete = { vm.delete(it.id) }
+                            onDelete = { vm.delete(it.id) },
+                            modifier = Modifier.padding(top = chromeInset)
                         )
                         else -> Unit
                     }
-                    }
+                }
                 }
 
                 if (!wide) {
-                    // 悬浮导航栏：叠在列表上方，云母质感表面
+                    // 悬浮导航栏：叠在列表上方，实时背景模糊的柔光玻璃
                     DraggableNavBar(
                         order = prefs.navOrder,
                         selected = selectedPage,
                         onSelect = { selectPage(it) },
                         onAdd = { addNewTodo() },
                         hapticEnabled = prefs.hapticFeedback,
+                        backdrop = backdrop,
                         modifier = Modifier.align(Alignment.BottomCenter)
                     )
                 }
@@ -526,6 +523,13 @@ fun HomeScreen(vm: MainViewModel, addRequests: Int = 0) {
                     exit = fadeOut(animationSpec = tween(durationMillis = 140))
                 ) {
                     CenteredContent(wide) {
+                    // 霜记列表同样铺到顶栏下方，玻璃能吃到滚动中的笔记卡片
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .backdropSource(backdrop)
+                            .background(colors.background)
+                    ) {
                     NoteScreen(
                         notes = notes,
                         onEdit = {
@@ -540,12 +544,69 @@ fun HomeScreen(vm: MainViewModel, addRequests: Int = 0) {
                             startInNoteMode = true
                             showAdd = true
                         },
+                        topInset = chromeInset,
                         modifier = Modifier.fillMaxSize()
                     )
                     }
+                    }
                 }
+
+                // 顶栏浮层：实时模糊下方内容的柔光玻璃（状态栏 → 顶栏 → 今日排序行）
+                SoftGlassTopChrome(
+                    backdrop = backdrop,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .align(Alignment.TopCenter)
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        // 基础 chrome：状态栏 + 标题行（+ 更新横幅）；实测高度供内容页做顶部留白
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .onSizeChanged { baseChromePx = it.height }
+                        ) {
+                            HomeTopBar(
+                                subtitle = formatFullDate(System.currentTimeMillis()),
+                                progress = if (notesMode) "共 ${notes.size} 条笔记"
+                                else "已完成 $progressDone/${progressTodos.size}",
+                                notesMode = notesMode,
+                                onToggleMode = { notesMode = !notesMode },
+                                onSettings = { openSettings() }
+                            )
+
+                            // 自动检查到新版时的一行提示；点开是弹窗，点「稍后」就不再出现，直到下次手动检查
+                            AnimatedVisibility(
+                                visible = updateState.showBanner,
+                                enter = expandVertically(animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing)) +
+                                    fadeIn(animationSpec = NexioMotion.tweenMedium),
+                                exit = shrinkVertically(animationSpec = tween(durationMillis = 140, easing = FastOutSlowInEasing)) +
+                                    fadeOut(animationSpec = NexioMotion.tweenFast)
+                            ) {
+                                UpdateBanner(
+                                    version = updateState.info?.versionName.orEmpty(),
+                                    onOpen = { updateVm.openPrompt() },
+                                    onDismiss = { updateVm.dismissBanner() }
+                                )
+                            }
+                        }
+                        // 今日页排序开关：坐落在顶栏玻璃的延伸带里，列表从它下方滚过
+                        if (todayPageActive) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(start = if (wide) 96.dp else 0.dp)
+                            ) {
+                                CenteredContent(wide) {
+                                    TodaySortBar(
+                                        mode = todaySort,
+                                        onSelect = { vm.setTodaySortMode(it) }
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
-        }
+            }
         }
 
         // 变暗遮罩：让被推开的首页后退一层，点空白处也能返回
