@@ -1,6 +1,10 @@
 package com.shuangxu.todo.ui.screens
 
+import android.content.Context
+import android.os.Build
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
@@ -14,7 +18,6 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,7 +28,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -34,25 +36,27 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Alarm
+import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.BatteryAlert
-import androidx.compose.material.icons.rounded.Fullscreen
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.FileDownload
+import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.IosShare
+import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Swipe
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Vibration
+import androidx.compose.material.icons.rounded.SettingsBackupRestore
+import androidx.compose.material.icons.rounded.Swipe
 import androidx.compose.material.icons.rounded.Timer
+import androidx.compose.material.icons.rounded.Vibration
 import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -62,8 +66,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -78,29 +84,190 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import android.os.Build
-import com.shuangxu.todo.ui.components.AppleGlassSurface
-import com.shuangxu.todo.ui.components.MiCard
-import com.shuangxu.todo.ui.components.nexioSliderColors
-import com.shuangxu.todo.ui.nexioui.NexioSegment
-import com.shuangxu.todo.ui.nexioui.NexioSegmentedControl
+import androidx.compose.ui.window.Dialog
 import com.shuangxu.todo.BuildConfig
+import com.shuangxu.todo.data.AppPrefs
+import com.shuangxu.todo.data.BackupManager
+import com.shuangxu.todo.data.BackupPayload
 import com.shuangxu.todo.reminder.HabitNotification
 import com.shuangxu.todo.reminder.HabitReminderScheduler
 import com.shuangxu.todo.reminder.TaskReminderScheduler
+import com.shuangxu.todo.ui.components.AppleGlassSurface
+import com.shuangxu.todo.ui.components.EmptyState
+import com.shuangxu.todo.ui.components.MiCard
+import com.shuangxu.todo.ui.components.SoftGlassPageHeader
+import com.shuangxu.todo.ui.components.SoftGlassTopChrome
+import com.shuangxu.todo.ui.components.rememberGlassHeaderInset
+import com.shuangxu.todo.ui.components.nexioSliderColors
+import com.shuangxu.todo.ui.glass.glassBackdropSource
+import com.shuangxu.todo.ui.glass.rememberGlassBackdrop
+import com.shuangxu.todo.ui.nexioui.NexioSegment
+import com.shuangxu.todo.ui.nexioui.NexioSegmentedControl
 import com.shuangxu.todo.ui.theme.LocalReduceMotion
+import com.shuangxu.todo.ui.theme.LocalShuangxuColors
 import com.shuangxu.todo.ui.theme.NexioMotion
 import com.shuangxu.todo.ui.theme.animateNexioColor
 import com.shuangxu.todo.ui.theme.rememberNexioPressScale
 import com.shuangxu.todo.ui.util.SystemNavMode
+import com.shuangxu.todo.ui.util.SystemNavState
 import com.shuangxu.todo.ui.util.rememberSystemNav
-import com.shuangxu.todo.ui.theme.LocalShuangxuColors
 import com.shuangxu.todo.util.AppLog
-import com.shuangxu.todo.widget.WidgetRefresh
 import com.shuangxu.todo.viewmodel.MainViewModel
+import com.shuangxu.todo.widget.WidgetRefresh
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private val THEME_LABELS = listOf("跟随系统", "浅色", "深色")
+
+/**
+ * 设置一级分类：按用途归类，点击进入二级菜单。
+ * 搜索时则不分类直达，匹配项直接平铺在结果里。
+ */
+private enum class SettingsCategory(
+    val title: String,
+    val subtitle: String,
+    val icon: ImageVector,
+    val iconColor: Color
+) {
+    GENERAL("通用与外观", "深色模式、组件圆角、导航方式与触感", Icons.Rounded.Palette, Color(0xFF7B61FF)),
+    REMINDER("提醒与权限", "系统闹钟联动、通知权限、电池与自启动", Icons.Rounded.Alarm, Color(0xFFE74C3C)),
+    WIDGET("桌面与超级岛", "桌面小部件预览刷新与 HyperOS 超级岛", Icons.Rounded.Widgets, Color(0xFF34C759)),
+    DIAGNOSTIC("数据与诊断", "运行日志、保留期限、清理与数据清除", Icons.Rounded.BugReport, Color(0xFFE67E22))
+}
+
+/**
+ * 全部设置项。顺序保持与原设置页一致，只按 [category] 拆进各二级菜单。
+ * [keywords] 用于搜索时跨分类定位。
+ */
+private enum class SettingId(
+    /** 分类二级菜单归属；null 表示设置首页上的独立入口（功能导览 / 关于软件各占一张独立卡片） */
+    val category: SettingsCategory?,
+    val title: String,
+    val keywords: String,
+    val icon: ImageVector,
+    val iconColor: Color
+) {
+    THEME(
+        SettingsCategory.GENERAL, "深色模式", "深色 模式 主题 外观 跟随系统 浅色 深色模式 个性化",
+        Icons.Rounded.Palette, Color(0xFF7B61FF)
+    ),
+    CORNER(
+        SettingsCategory.GENERAL, "组件圆角", "组件 圆角 外观 全局 卡片 个性化",
+        Icons.Rounded.Widgets, Color(0xFF4A90E2)
+    ),
+    NAV_SYSTEM(
+        SettingsCategory.GENERAL, "系统导航方式", "系统 导航 方式 手势 三键 全面屏 个性化",
+        Icons.Rounded.Swipe, Color(0xFF32ADE6)
+    ),
+    HAPTIC(
+        SettingsCategory.GENERAL, "拖动触感反馈", "拖动 触感 反馈 震动 震动 交互 触觉",
+        Icons.Rounded.Vibration, Color(0xFF9B59D0)
+    ),
+    ALARM_PERM(
+        SettingsCategory.REMINDER, "闹钟与提醒权限", "闹钟 提醒 权限 系统 准点 响铃",
+        Icons.Rounded.Alarm, Color(0xFFE74C3C)
+    ),
+    NOTIFY_PERM(
+        SettingsCategory.REMINDER, "通知权限", "通知 权限 提醒 送达",
+        Icons.Rounded.Notifications, Color(0xFFFF9500)
+    ),
+    BATTERY(
+        SettingsCategory.REMINDER, "电池与自启动", "电池 自启动 省电 后台 权限",
+        Icons.Rounded.BatteryAlert, Color(0xFF34C759)
+    ),
+    TEST_RING(
+        SettingsCategory.REMINDER, "试响一次（5 秒后）", "试响 测试 提醒 闹钟",
+        Icons.Rounded.PlayArrow, Color(0xFF5856D6)
+    ),
+    RESYNC(
+        SettingsCategory.REMINDER, "立即重排全部提醒", "重排 提醒 恢复 闹钟 同步",
+        Icons.Rounded.Refresh, Color(0xFF0A84FF)
+    ),
+    WIDGET_PREVIEW(
+        SettingsCategory.WIDGET, "桌面小部件", "桌面 小部件 小组件 预览 自检 刷新",
+        Icons.Rounded.Widgets, Color(0xFF34C759)
+    ),
+    WIDGET_REFRESH(
+        SettingsCategory.WIDGET, "立即刷新桌面小组件", "刷新 小组件 桌面 立即 小部件",
+        Icons.Rounded.Refresh, Color(0xFF4A90E2)
+    ),
+    ISLAND(
+        SettingsCategory.WIDGET, "HyperOS 超级岛", "HyperOS 超级岛 通知 同步",
+        Icons.Rounded.Notifications, Color(0xFFFF3B30)
+    ),
+    ISLAND_SYNC(
+        SettingsCategory.WIDGET, "同步今日待办到超级岛", "同步 今日 待办 超级岛 HyperOS 手动",
+        Icons.Rounded.Refresh, Color(0xFF0A84FF)
+    ),
+    EXPORT_LOG(
+        SettingsCategory.DIAGNOSTIC, "导出运行日志", "导出 运行 日志 分享 诊断 反馈",
+        Icons.Rounded.IosShare, Color(0xFF6C5CE7)
+    ),
+    SAVE_LOG(
+        SettingsCategory.DIAGNOSTIC, "保存日志到下载目录", "保存 日志 下载 目录 诊断",
+        Icons.Rounded.FileDownload, Color(0xFF34C759)
+    ),
+    LOG_RETENTION(
+        SettingsCategory.DIAGNOSTIC, "日志保留期限", "日志 保留 期限 清理 过期 诊断",
+        Icons.Rounded.BugReport, Color(0xFFE67E22)
+    ),
+    VERBOSE_LOG(
+        SettingsCategory.DIAGNOSTIC, "详细日志（排查用）", "详细 日志 排查 诊断",
+        Icons.Rounded.Timer, Color(0xFF8E8E93)
+    ),
+    CLEAN_LOG(
+        SettingsCategory.DIAGNOSTIC, "立即清理日志", "清理 日志 立即 过期 诊断",
+        Icons.Rounded.DeleteSweep, Color(0xFFFF3B30)
+    ),
+    CLEAR_DONE(
+        SettingsCategory.DIAGNOSTIC, "清除全部已完成事项", "清除 全部 已完成 事项 数据",
+        Icons.Rounded.Delete, Color(0xFFFF3B30)
+    ),
+    BACKUP_EXPORT(
+        SettingsCategory.DIAGNOSTIC, "备份全部数据", "备份 导出 全部 数据 待办 笔记 本地 文件 恢复",
+        Icons.Rounded.Backup, Color(0xFF34C759)
+    ),
+    BACKUP_RESTORE(
+        SettingsCategory.DIAGNOSTIC, "从备份恢复", "恢复 导入 备份 数据 待办 笔记 本地 文件",
+        Icons.Rounded.SettingsBackupRestore, Color(0xFFFF9500)
+    ),
+    TUTORIAL(
+        null, "功能导览", "功能 导览 教程 帮助 新手 说明 怎么用",
+        Icons.Rounded.MenuBook, Color(0xFF5856D6)
+    ),
+    ABOUT_APP(
+        null, "关于软件", "关于 软件 应用 版本 更新 开源 检查更新",
+        Icons.Rounded.Info, Color(0xFF5AC8FA)
+    );
+
+    fun matches(query: String): Boolean {
+        val q = query.trim()
+        if (q.isEmpty()) return true
+        return title.contains(q, ignoreCase = true) ||
+            keywords.contains(q, ignoreCase = true) ||
+            category?.title?.contains(q, ignoreCase = true) == true
+    }
+}
+
+/** 设置页内跨分类共享的界面状态（搜索、当前二级菜单、展开项与操作反馈） */
+private class SettingsUiState(initialRadius: Int) {
+    var search by mutableStateOf("")
+    var category by mutableStateOf<SettingsCategory?>(null)
+    var showWidgetPreview by mutableStateOf(false)
+    var showThemeOptions by mutableStateOf(false)
+    var showRadius by mutableStateOf(false)
+    var radius by mutableFloatStateOf(initialRadius.toFloat())
+    var navStatus by mutableStateOf("")
+    var remindStatus by mutableStateOf("")
+    var logStatus by mutableStateOf("")
+    var logUsage by mutableStateOf("")
+    var backupStatus by mutableStateOf("")
+    var backupError by mutableStateOf(false)
+    var backupBusy by mutableStateOf(false)
+    var pendingRestore by mutableStateOf<BackupPayload?>(null)
+}
 
 @Composable
 fun SettingsScreen(
@@ -111,30 +278,33 @@ fun SettingsScreen(
 ) {
     val colors = LocalShuangxuColors.current
     val prefs by vm.prefs.collectAsState()
-    var search by remember { mutableStateOf("") }
-    var showThemeOptions by remember { mutableStateOf(false) }
-    var showRadius by remember { mutableStateOf(false) }
-    var showWidgetPreview by remember { mutableStateOf(false) }
-    var radius by remember { mutableStateOf(prefs.cornerRadius.toFloat()) }
     val context = LocalContext.current
-    var logStatus by remember { mutableStateOf("") }
-    var navStatus by remember { mutableStateOf("") }
     val nav = rememberSystemNav()
-    var remindStatus by remember { mutableStateOf("") }
-    var logUsage by remember { mutableStateOf("") }
+    val state = remember { SettingsUiState(prefs.cornerRadius) }
+    val scope = rememberCoroutineScope()
 
     fun refreshLogUsage() {
-        logUsage = "占用 ${AppLog.sizeText(context)} · ${AppLog.fileCount(context)} 个文件"
+        state.logUsage = "占用 ${AppLog.sizeText(context)} · ${AppLog.fileCount(context)} 个文件"
     }
 
-    fun hit(text: String): Boolean = search.isBlank() || text.contains(search.trim(), ignoreCase = true)
+    LaunchedEffect(Unit) { refreshLogUsage() }
 
-    androidx.compose.runtime.LaunchedEffect(Unit) { refreshLogUsage() }
+    fun leaveCategory() {
+        state.category = null
+        // 离开分类时收起展开项：下次进来是干净的列表，不会带着上次展开的控件
+        state.showThemeOptions = false
+        state.showRadius = false
+    }
 
-    // 预览页是设置页的下一级：返回键先退回设置页，而不是一路退出应用
-    BackHandler(enabled = showWidgetPreview) { showWidgetPreview = false }
+    // 预览页 / 二级菜单各自的返回键优先于退出设置页
+    BackHandler(enabled = state.showWidgetPreview || state.category != null) {
+        when {
+            state.showWidgetPreview -> state.showWidgetPreview = false
+            else -> leaveCategory()
+        }
+    }
 
-    if (showWidgetPreview) {
+    if (state.showWidgetPreview) {
         // 预览页是下一级：淡入 + 轻微上浮，比硬切更接近系统二级页面的感觉
         var previewIn by remember { mutableStateOf(false) }
         LaunchedEffect(Unit) { previewIn = true }
@@ -144,58 +314,135 @@ fun SettingsScreen(
             label = "previewIn"
         )
         Box(
-            modifier = Modifier.graphicsLayer {
-                alpha = pt
-                translationY = (1f - pt) * 18.dp.toPx()
-            }
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    alpha = pt
+                    translationY = (1f - pt) * 18.dp.toPx()
+                }
         ) {
-            WidgetPreviewScreen(onBack = { showWidgetPreview = false })
+            WidgetPreviewScreen(onBack = { state.showWidgetPreview = false })
         }
         return
     }
 
-    Column(
+    val backdrop = rememberGlassBackdrop()
+    val headerInset = rememberGlassHeaderInset()
+
+    Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(colors.glassChrome)
-            .statusBarsPadding()
-            .verticalScroll(rememberScrollState())
+            .background(colors.background)
     ) {
-        Row(
+        // 内容层录进采样源：列表从玻璃顶栏下面滚过时被渐进模糊
+        Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 18.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .fillMaxSize()
+                .glassBackdropSource(backdrop)
         ) {
-            val backInteraction = remember { MutableInteractionSource() }
-            val backPressed by backInteraction.collectIsPressedAsState()
-            val backScale = rememberNexioPressScale(backInteraction, pressedScale = 0.9f)
-            val backBg by animateNexioColor(
-                targetValue = if (backPressed) colors.miCardAlt else Color.Transparent,
-                durationMillis = 140
-            )
-            Box(
-                Modifier
-                    .graphicsLayer {
-                        scaleX = backScale
-                        scaleY = backScale
-                    }
-                    .size(40.dp)
-                    .clip(CircleShape)
-                    .background(backBg)
-                    .clickable(interactionSource = backInteraction, indication = null) { onBack() },
-                contentAlignment = Alignment.Center
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
             ) {
-                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "返回", tint = colors.miTextPrimary, modifier = Modifier.size(24.dp))
+                Spacer(Modifier.height(headerInset + 4.dp))
+                val category = state.category
+                if (category == null) {
+                    SettingsRoot(
+                        state = state,
+                        prefs = prefs,
+                        vm = vm,
+                        context = context,
+                        nav = nav,
+                        onOpenAbout = onOpenAbout,
+                        onOpenTutorial = onOpenTutorial,
+                        onRefreshLogUsage = ::refreshLogUsage
+                    )
+                } else {
+                    SettingsCategoryPage(
+                        category = category,
+                        state = state,
+                        prefs = prefs,
+                        vm = vm,
+                        context = context,
+                        nav = nav,
+                        onOpenAbout = onOpenAbout,
+                        onOpenTutorial = onOpenTutorial,
+                        onRefreshLogUsage = ::refreshLogUsage
+                    )
+                }
+                // 三键导航条会盖住最后一行，底部按系统导航区让位
+                Spacer(Modifier.height(40.dp + nav.bottomSpace))
             }
-            Text(
-                "设置",
-                style = MaterialTheme.typography.displaySmall,
-                color = colors.miTextPrimary
-            )
         }
 
-        // 搜索胶囊：与导航栏同款柔光玻璃表面（半透明渐变 + 高光 + 发丝描边 + 轻投影）
+        // 与主页顶栏同一套渐进模糊柔光玻璃，二级页面切换时视觉连续
+        SoftGlassTopChrome(
+            backdrop = backdrop,
+            modifier = Modifier
+                .fillMaxWidth()
+                .align(Alignment.TopCenter)
+        ) {
+            SoftGlassPageHeader(
+                title = state.category?.title ?: "设置",
+                onBack = {
+                    if (state.category != null) leaveCategory() else onBack()
+                }
+            )
+        }
+    }
+
+    // 选中备份文件后先弹确认：列出备份内容与替换后果，确认后才真正写入
+    state.pendingRestore?.let { backup ->
+        RestoreBackupConfirmDialog(
+            backup = backup,
+            busy = state.backupBusy,
+            onDismiss = {
+                if (!state.backupBusy) {
+                    state.pendingRestore = null
+                    state.backupStatus = "已取消恢复，当前数据未改动"
+                    state.backupError = false
+                }
+            },
+            onConfirm = {
+                if (!state.backupBusy) {
+                    state.backupBusy = true
+                    state.backupStatus = "正在恢复备份…"
+                    state.backupError = false
+                    scope.launch {
+                        val result = runCatching { BackupManager.restore(context, backup) }
+                        state.backupBusy = false
+                        state.pendingRestore = null
+                        result.onSuccess { summary ->
+                            state.backupStatus =
+                                "已恢复 ${summary.todoCount} 条待办、${summary.noteCount} 条笔记" +
+                                    "（备份时间 ${BackupManager.formatTime(backup.exportedAt)}）"
+                            state.backupError = false
+                        }.onFailure { e ->
+                            state.backupStatus = "恢复失败：${e.message ?: "写入本地数据时出错"}"
+                            state.backupError = true
+                        }
+                    }
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun SettingsRoot(
+    state: SettingsUiState,
+    prefs: AppPrefs,
+    vm: MainViewModel,
+    context: Context,
+    nav: SystemNavState,
+    onOpenAbout: () -> Unit,
+    onOpenTutorial: () -> Unit,
+    onRefreshLogUsage: () -> Unit
+) {
+    val colors = LocalShuangxuColors.current
+    Column(modifier = Modifier.fillMaxWidth()) {
+        // 搜索胶囊：与主页浮动层同款玻璃表面（无采样源，静态云母质感）
         AppleGlassSurface(
             modifier = Modifier
                 .fillMaxWidth()
@@ -210,138 +457,392 @@ fun SettingsScreen(
                     .padding(horizontal = 16.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(Icons.Rounded.Search, contentDescription = null, tint = colors.miTextSecondary, modifier = Modifier.size(20.dp))
+                Icon(
+                    Icons.Rounded.Search,
+                    contentDescription = null,
+                    tint = colors.miTextSecondary,
+                    modifier = Modifier.size(20.dp)
+                )
                 Spacer(Modifier.width(10.dp))
                 BasicTextField(
-                    value = search,
-                    onValueChange = { search = it },
-                    modifier = Modifier.fillMaxWidth(),
+                    value = state.search,
+                    onValueChange = { state.search = it },
+                    modifier = Modifier.weight(1f),
                     textStyle = TextStyle(fontSize = 15.sp, color = colors.miTextPrimary),
                     cursorBrush = SolidColor(colors.accent),
                     singleLine = true,
                     decorationBox = { inner ->
-                        if (search.isEmpty()) Text("搜索设置项", color = colors.miTextSecondary, fontSize = 15.sp)
+                        if (state.search.isEmpty()) Text("搜索设置项", color = colors.miTextSecondary, fontSize = 15.sp)
                         else inner()
                     }
                 )
+                if (state.search.isNotEmpty()) {
+                    Box(
+                        modifier = Modifier
+                            .size(28.dp)
+                            .clip(CircleShape)
+                            .clickable { state.search = "" },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            Icons.Rounded.Close,
+                            contentDescription = "清除搜索",
+                            tint = colors.miTextSecondary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
             }
         }
 
         Spacer(Modifier.height(10.dp))
 
-        if (hit("个性化 外观 深色模式 主题 组件圆角 导航")) {
+        val query = state.search.trim()
+        if (query.isEmpty()) {
             Text(
-                "个性化",
+                text = "按分类管理",
                 style = MaterialTheme.typography.titleSmall,
                 color = colors.miTextSecondary,
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 2.dp)
             )
             MiGroup(visible = true, index = 1) {
-                MiSettingRow(
-                    icon = Icons.Rounded.Palette,
-                    iconColor = Color(0xFF7B61FF),
-                    title = "深色模式",
-                    subtitle = THEME_LABELS.getOrNull(prefs.themeMode) ?: "跟随系统"
-                ) { showThemeOptions = !showThemeOptions }
-                AnimatedVisibility(
-                    visible = showThemeOptions,
-                    enter = expandVertically(
-                        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-                        expandFrom = Alignment.Top
-                    ) + fadeIn(animationSpec = tween(180)),
-                    exit = shrinkVertically(
-                        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-                        shrinkTowards = Alignment.Top
-                    ) + fadeOut(animationSpec = tween(120))
-                ) {
-                    NexioSegmentedControl(
-                        options = THEME_LABELS.map { NexioSegment(it) },
-                        selectedIndex = prefs.themeMode.coerceIn(0, THEME_LABELS.lastIndex),
-                        onSelect = { vm.setThemeMode(it) },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 4.dp),
-                        height = 40.dp,
-                        cornerRadius = 14.dp
-                    )
-                }
-                MiSettingRow(
-                    icon = Icons.Rounded.Widgets,
-                    iconColor = Color(0xFF4A90E2),
-                    title = "组件圆角",
-                    subtitle = "${prefs.cornerRadius} dp · 全局生效"
-                ) { showRadius = !showRadius }
-                AnimatedVisibility(
-                    visible = showRadius,
-                    enter = expandVertically(
-                        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-                        expandFrom = Alignment.Top
-                    ) + fadeIn(animationSpec = tween(180)),
-                    exit = shrinkVertically(
-                        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-                        shrinkTowards = Alignment.Top
-                    ) + fadeOut(animationSpec = tween(120))
-                ) {
-                    Column(Modifier.padding(horizontal = 18.dp, vertical = 6.dp)) {
-                        Slider(
-                            value = radius,
-                            onValueChange = { radius = it },
-                            onValueChangeFinished = { vm.setCornerRadius(radius.toInt()) },
-                            valueRange = 4f..40f,
-                            colors = nexioSliderColors()
-                        )
+                SettingsCategory.entries.forEach { category ->
+                    val count = SettingId.entries.count { it.category == category }
+                    MiSettingRow(
+                        icon = category.icon,
+                        iconColor = category.iconColor,
+                        title = category.title,
+                        subtitle = category.subtitle,
+                        trailing = {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    text = "$count 项",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = colors.textTertiary
+                                )
+                                Spacer(Modifier.width(4.dp))
+                                Icon(
+                                    Icons.Rounded.ChevronRight,
+                                    contentDescription = null,
+                                    tint = colors.miTextSecondary,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
+                    ) {
+                        state.showThemeOptions = false
+                        state.showRadius = false
+                        state.category = category
                     }
                 }
-                MiSettingRow(
-                    icon = Icons.Rounded.Swipe,
-                    iconColor = Color(0xFF32ADE6),
-                    title = "系统导航方式",
-                    subtitle = if (nav.mode == SystemNavMode.ThreeButton)
-                        "已自动适配 · 经典导航键" else "已自动适配 · 全面屏手势"
-                ) {
-                    navStatus = "当前 ${nav.detail}；切换导航方式后自动重算，无需重启"
+            }
+            // 「功能导览」与「关于软件」拆成两个独立入口，各自一张卡片、各自打开独立页面
+            listOf(SettingId.TUTORIAL, SettingId.ABOUT_APP).forEachIndexed { index, id ->
+                MiGroup(visible = true, index = index + 2) {
+                    SettingRow(
+                        id = id,
+                        state = state,
+                        prefs = prefs,
+                        vm = vm,
+                        context = context,
+                        nav = nav,
+                        onOpenAbout = onOpenAbout,
+                        onOpenTutorial = onOpenTutorial,
+                        onRefreshLogUsage = onRefreshLogUsage
+                    )
                 }
-                if (navStatus.isNotBlank()) {
-                    Text(
-                        navStatus,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.miTextSecondary,
-                        modifier = Modifier.padding(start = 64.dp, end = 16.dp, top = 2.dp, bottom = 10.dp)
+            }
+            Text(
+                text = "共 ${SettingId.entries.size} 项设置 · 点分类进入二级菜单，顶部搜索可直接定位",
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.textTertiary,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)
+            )
+            return@Column
+        }
+
+        // 搜索态：跨分类平铺匹配项，并保留每项完整的展开 / 点击能力
+        val matched = SettingId.entries.filter { it.matches(query) }
+        if (matched.isEmpty()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(280.dp)
+            ) {
+                EmptyState(
+                    text = "没有找到匹配「$query」的设置项",
+                    icon = Icons.Rounded.Search
+                )
+            }
+            return@Column
+        }
+
+        Text(
+            text = "搜索结果 · ${matched.size} 项",
+            style = MaterialTheme.typography.titleSmall,
+            color = colors.miTextSecondary,
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 2.dp)
+        )
+        SettingsCategory.entries.forEachIndexed { index, category ->
+            val items = matched.filter { it.category == category }
+            if (items.isNotEmpty()) {
+                Text(
+                    text = "${category.title} · ${items.size} 项",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = colors.miTextSecondary,
+                    modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 1.dp)
+                )
+                MiGroup(visible = true, index = index + 1) {
+                    items.forEach { id ->
+                        SettingRow(
+                            id = id,
+                            state = state,
+                            prefs = prefs,
+                            vm = vm,
+                            context = context,
+                            nav = nav,
+                            onOpenAbout = onOpenAbout,
+                            onOpenTutorial = onOpenTutorial,
+                            onRefreshLogUsage = onRefreshLogUsage
+                        )
+                    }
+                    SettingsGroupFooter(category = category, state = state)
+                }
+            }
+        }
+        // 独立入口（功能导览 / 关于软件）在搜索结果里也各自独立成卡，不合并成一组
+        val standalone = matched.filter { it.category == null }
+        standalone.forEachIndexed { index, id ->
+            MiGroup(visible = true, index = SettingsCategory.entries.size + index + 1) {
+                SettingRow(
+                    id = id,
+                    state = state,
+                    prefs = prefs,
+                    vm = vm,
+                    context = context,
+                    nav = nav,
+                    onOpenAbout = onOpenAbout,
+                    onOpenTutorial = onOpenTutorial,
+                    onRefreshLogUsage = onRefreshLogUsage
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsCategoryPage(
+    category: SettingsCategory,
+    state: SettingsUiState,
+    prefs: AppPrefs,
+    vm: MainViewModel,
+    context: Context,
+    nav: SystemNavState,
+    onOpenAbout: () -> Unit,
+    onOpenTutorial: () -> Unit,
+    onRefreshLogUsage: () -> Unit
+) {
+    val colors = LocalShuangxuColors.current
+    val entries = SettingId.entries.filter { it.category == category }
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Text(
+            text = category.subtitle,
+            style = MaterialTheme.typography.bodyMedium,
+            color = colors.miTextSecondary,
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 2.dp)
+        )
+        MiGroup(visible = true, index = 1) {
+            entries.forEach { id ->
+                SettingRow(
+                    id = id,
+                    state = state,
+                    prefs = prefs,
+                    vm = vm,
+                    context = context,
+                    nav = nav,
+                    onOpenAbout = onOpenAbout,
+                    onOpenTutorial = onOpenTutorial,
+                    onRefreshLogUsage = onRefreshLogUsage
+                )
+            }
+            SettingsGroupFooter(category = category, state = state)
+        }
+        Text(
+            text = "共 ${entries.size} 项 · 点左上角返回可切换其他分类",
+            style = MaterialTheme.typography.bodySmall,
+            color = colors.textTertiary,
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)
+        )
+    }
+}
+
+/** 分类操作反馈：提醒权限操作、诊断日志操作的一句话结果集中显示在分组卡片底部 */
+@Composable
+private fun SettingsGroupFooter(category: SettingsCategory, state: SettingsUiState) {
+    val colors = LocalShuangxuColors.current
+    when (category) {
+        SettingsCategory.REMINDER -> {
+            Text(
+                text = "事项提醒会联动系统闹钟：到点由系统准时唤醒，并在状态栏显示正在响的闹钟。" +
+                    "把「闹钟与提醒」和通知权限开好后，静音、锁屏、省电模式下也会按闹钟音量响铃；" +
+                    "修改时间会自动更新提醒，完成或删除会自动取消。",
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.miTextSecondary,
+                modifier = Modifier.padding(start = 64.dp, end = 16.dp, top = 2.dp, bottom = 4.dp)
+            )
+            if (state.remindStatus.isNotBlank()) {
+                Text(
+                    state.remindStatus,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.miTextSecondary,
+                    modifier = Modifier.padding(start = 64.dp, end = 16.dp, top = 2.dp, bottom = 10.dp)
+                )
+            }
+        }
+        SettingsCategory.DIAGNOSTIC -> {
+            if (state.logStatus.isNotBlank()) {
+                Text(
+                    state.logStatus,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.miTextSecondary,
+                    modifier = Modifier.padding(start = 64.dp, end = 16.dp, top = 2.dp, bottom = 10.dp)
+                )
+            }
+            if (state.backupStatus.isNotBlank()) {
+                Text(
+                    state.backupStatus,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (state.backupError) colors.danger else colors.miTextSecondary,
+                    modifier = Modifier.padding(start = 64.dp, end = 16.dp, top = 2.dp, bottom = 10.dp)
+                )
+            }
+        }
+        else -> Unit
+    }
+}
+
+/**
+ * 单个设置项：沿用原有的 MiSettingRow 与全部原有行为（开关、展开控件、跳系统设置、
+ * 导出日志等），只把各自的副标题与反馈文案原样搬过来，不删改任何设置能力。
+ */
+@Composable
+private fun SettingRow(
+    id: SettingId,
+    state: SettingsUiState,
+    prefs: AppPrefs,
+    vm: MainViewModel,
+    context: Context,
+    nav: SystemNavState,
+    onOpenAbout: () -> Unit,
+    onOpenTutorial: () -> Unit,
+    onRefreshLogUsage: () -> Unit
+) {
+    val colors = LocalShuangxuColors.current
+    when (id) {
+        SettingId.THEME -> {
+            MiSettingRow(
+                icon = Icons.Rounded.Palette,
+                iconColor = Color(0xFF7B61FF),
+                title = "深色模式",
+                subtitle = THEME_LABELS.getOrNull(prefs.themeMode) ?: "跟随系统"
+            ) { state.showThemeOptions = !state.showThemeOptions }
+            AnimatedVisibility(
+                visible = state.showThemeOptions,
+                enter = expandVertically(
+                    animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                    expandFrom = Alignment.Top
+                ) + fadeIn(animationSpec = tween(180)),
+                exit = shrinkVertically(
+                    animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                    shrinkTowards = Alignment.Top
+                ) + fadeOut(animationSpec = tween(120))
+            ) {
+                NexioSegmentedControl(
+                    options = THEME_LABELS.map { NexioSegment(it) },
+                    selectedIndex = prefs.themeMode.coerceIn(0, THEME_LABELS.lastIndex),
+                    onSelect = { vm.setThemeMode(it) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                    height = 40.dp,
+                    cornerRadius = 14.dp
+                )
+            }
+        }
+
+        SettingId.CORNER -> {
+            MiSettingRow(
+                icon = Icons.Rounded.Widgets,
+                iconColor = Color(0xFF4A90E2),
+                title = "组件圆角",
+                subtitle = "${prefs.cornerRadius} dp · 全局生效"
+            ) { state.showRadius = !state.showRadius }
+            AnimatedVisibility(
+                visible = state.showRadius,
+                enter = expandVertically(
+                    animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                    expandFrom = Alignment.Top
+                ) + fadeIn(animationSpec = tween(180)),
+                exit = shrinkVertically(
+                    animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                    shrinkTowards = Alignment.Top
+                ) + fadeOut(animationSpec = tween(120))
+            ) {
+                Column(Modifier.padding(horizontal = 18.dp, vertical = 6.dp)) {
+                    Slider(
+                        value = state.radius,
+                        onValueChange = { state.radius = it },
+                        onValueChangeFinished = { vm.setCornerRadius(state.radius.toInt()) },
+                        valueRange = 4f..40f,
+                        colors = nexioSliderColors()
                     )
                 }
             }
         }
 
-        MiGroup(visible = hit("桌面小部件 小组件 widget 预览 刷新"), index = 2) {
+        SettingId.NAV_SYSTEM -> {
             MiSettingRow(
-                icon = Icons.Rounded.Widgets,
-                iconColor = Color(0xFF34C759),
-                title = "桌面小部件",
-                subtitle = "速览 / 清单 / 全景 · 真实预览 + 自检"
-            ) { showWidgetPreview = true }
-            MiSettingRow(
-                icon = Icons.Rounded.Refresh,
-                iconColor = Color(0xFF4A90E2),
-                title = "立即刷新桌面小组件",
-                subtitle = WidgetRefresh.describe(context)
+                icon = Icons.Rounded.Swipe,
+                iconColor = Color(0xFF32ADE6),
+                title = "系统导航方式",
+                subtitle = if (nav.mode == SystemNavMode.ThreeButton)
+                    "已自动适配 · 经典导航键" else "已自动适配 · 全面屏手势"
             ) {
-                WidgetRefresh.updateAll(context, "设置页手动刷新")
-                logStatus = "已推送刷新：" + WidgetRefresh.describe(context)
-                refreshLogUsage()
+                state.navStatus = "当前 ${nav.detail}；切换导航方式后自动重算，无需重启"
+            }
+            if (state.navStatus.isNotBlank()) {
+                Text(
+                    state.navStatus,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.miTextSecondary,
+                    modifier = Modifier.padding(start = 64.dp, end = 16.dp, top = 2.dp, bottom = 10.dp)
+                )
             }
         }
 
-        MiGroup(visible = hit("提醒 打卡 通知 闹钟 权限 系统 全屏 电池 自启动"), index = 3) {
+        SettingId.HAPTIC -> {
+            MiSettingRow(
+                icon = Icons.Rounded.Vibration,
+                iconColor = Color(0xFF9B59D0),
+                title = "拖动触感反馈",
+                subtitle = if (prefs.hapticFeedback) "已开启" else "已关闭"
+            ) { vm.setHapticFeedback(!prefs.hapticFeedback) }
+        }
+
+        SettingId.ALARM_PERM -> {
             MiSettingRow(
                 icon = Icons.Rounded.Alarm,
                 iconColor = Color(0xFFE74C3C),
                 title = "闹钟与提醒权限",
                 subtitle = if (TaskReminderScheduler.canScheduleExact(context)) {
-                    "已授权 · 系统闹钟会准点响铃"
+                    "已授权 · 提醒可联动系统闹钟准点响铃"
                 } else {
-                    "未授权 · 闹钟可能晚几分钟（点按去开启）"
+                    "未授权 · 提醒可能晚几分钟（点按去开启）"
                 }
-            ) { remindStatus = openExactAlarmSettings(context) }
+            ) { state.remindStatus = openExactAlarmSettings(context) }
+        }
+
+        SettingId.NOTIFY_PERM -> {
             MiSettingRow(
                 icon = Icons.Rounded.Notifications,
                 iconColor = Color(0xFFFF9500),
@@ -353,35 +854,32 @@ fun SettingsScreen(
                     addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
                 }
                 runCatching { context.startActivity(intent) }
-                    .onFailure { remindStatus = "无法打开通知设置，请到系统设置里手动开启" }
+                    .onFailure { state.remindStatus = "无法打开通知设置，请到系统设置里手动开启" }
             }
-            MiSettingRow(
-                icon = Icons.Rounded.Fullscreen,
-                iconColor = Color(0xFF0A84FF),
-                title = "全屏提醒",
-                subtitle = when {
-                    Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE ->
-                        "当前系统默认允许 · 锁屏时直接全屏响起"
-                    TaskReminderScheduler.canUseFullScreen(context) ->
-                        "已允许 · 锁屏、息屏时也能全屏响铃"
-                    else -> "被限制 · 锁屏只会收到通知（点按去允许）"
-                }
-            ) { remindStatus = openFullScreenSettings(context) }
+        }
+
+        SettingId.BATTERY -> {
             MiSettingRow(
                 icon = Icons.Rounded.BatteryAlert,
                 iconColor = Color(0xFF34C759),
                 title = "电池与自启动",
                 subtitle = "HyperOS 建议把霜序设为「无限制」，否则闹钟可能被清理"
-            ) { remindStatus = openAppDetailSettings(context) }
+            ) { state.remindStatus = openAppDetailSettings(context) }
+        }
+
+        SettingId.TEST_RING -> {
             MiSettingRow(
                 icon = Icons.Rounded.PlayArrow,
                 iconColor = Color(0xFF5856D6),
                 title = "试响一次（5 秒后）",
-                subtitle = "走一遍完整链路：权限 → 通知 → 全屏页"
+                subtitle = "走一遍完整链路：权限 → 系统闹钟 → 通知"
             ) {
                 val at = TaskReminderScheduler.fireTest(context)
-                remindStatus = "已排一次试响，约 5 秒后（${android.text.format.DateFormat.format("HH:mm:ss", at)}）"
+                state.remindStatus = "已排一次试响，约 5 秒后（${android.text.format.DateFormat.format("HH:mm:ss", at)}）"
             }
+        }
+
+        SettingId.RESYNC -> {
             MiSettingRow(
                 icon = Icons.Rounded.Refresh,
                 iconColor = Color(0xFF0A84FF),
@@ -392,26 +890,51 @@ fun SettingsScreen(
                 TaskReminderScheduler.sync(context, force = true)
                 val habits = vm.todos.value.count { it.isHabit }
                 val timed = vm.todos.value.count { it.hasTimedReminder }
-                remindStatus = "已重排：$timed 个事项提醒、${vm.todos.value.count { it.hasHabitReminder }} 个打卡提醒（共 $habits 个打卡任务）"
-            }
-            Text(
-                text = "系统闹钟提醒 = 准点闹钟 + 闹钟音量响铃 + 全屏页面。三项权限都开好之后，" +
-                    "哪怕手机静音、锁屏、省电模式，也会在设定时间响铃。",
-                style = MaterialTheme.typography.bodySmall,
-                color = colors.miTextSecondary,
-                modifier = Modifier.padding(start = 64.dp, end = 16.dp, top = 2.dp, bottom = 4.dp)
-            )
-            if (remindStatus.isNotBlank()) {
-                Text(
-                    remindStatus,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.miTextSecondary,
-                    modifier = Modifier.padding(start = 64.dp, end = 16.dp, top = 2.dp, bottom = 10.dp)
-                )
+                state.remindStatus = "已重排：$timed 个事项提醒、${vm.todos.value.count { it.hasHabitReminder }} 个打卡提醒（共 $habits 个打卡任务）"
             }
         }
 
-        MiGroup(visible = hit("诊断 日志 导出 清理 保留 反馈"), index = 4) {
+        SettingId.WIDGET_PREVIEW -> {
+            MiSettingRow(
+                icon = Icons.Rounded.Widgets,
+                iconColor = Color(0xFF34C759),
+                title = "桌面小部件",
+                subtitle = "速览 / 清单 / 全景 · 真实预览 + 自检"
+            ) { state.showWidgetPreview = true }
+        }
+
+        SettingId.WIDGET_REFRESH -> {
+            MiSettingRow(
+                icon = Icons.Rounded.Refresh,
+                iconColor = Color(0xFF4A90E2),
+                title = "立即刷新桌面小组件",
+                subtitle = WidgetRefresh.describe(context)
+            ) {
+                WidgetRefresh.updateAll(context, "设置页手动刷新")
+                state.logStatus = "已推送刷新：" + WidgetRefresh.describe(context)
+                onRefreshLogUsage()
+            }
+        }
+
+        SettingId.ISLAND -> {
+            MiSettingRow(
+                icon = Icons.Rounded.Notifications,
+                iconColor = Color(0xFFFF3B30),
+                title = "HyperOS 超级岛",
+                subtitle = if (prefs.islandEnabled) "已启用，未开通时自动降级" else "已关闭"
+            ) { vm.setIslandEnabled(!prefs.islandEnabled) }
+        }
+
+        SettingId.ISLAND_SYNC -> {
+            MiSettingRow(
+                icon = Icons.Rounded.Refresh,
+                iconColor = Color(0xFF0A84FF),
+                title = "同步今日待办到超级岛",
+                subtitle = "手动触发一次"
+            ) { vm.refreshIsland() }
+        }
+
+        SettingId.EXPORT_LOG -> {
             MiSettingRow(
                 icon = Icons.Rounded.IosShare,
                 iconColor = Color(0xFF6C5CE7),
@@ -420,14 +943,17 @@ fun SettingsScreen(
             ) {
                 val file = AppLog.export(context)
                 if (file == null) {
-                    logStatus = "导出失败，请稍后重试"
+                    state.logStatus = "导出失败，请稍后重试"
                 } else {
                     val shared = AppLog.share(context, file)
-                    logStatus = if (shared) "已生成 ${file.name}，请选择发送方式"
+                    state.logStatus = if (shared) "已生成 ${file.name}，请选择发送方式"
                     else "已生成 ${file.name}（未找到可分享的应用）"
                 }
-                refreshLogUsage()
+                onRefreshLogUsage()
             }
+        }
+
+        SettingId.SAVE_LOG -> {
             MiSettingRow(
                 icon = Icons.Rounded.FileDownload,
                 iconColor = Color(0xFF34C759),
@@ -436,9 +962,12 @@ fun SettingsScreen(
             ) {
                 val file = AppLog.export(context)
                 val path = file?.let { AppLog.saveToDownloads(context, it) }
-                logStatus = if (path != null) "已保存到 $path" else "保存失败（Android 10 以下请用「导出运行日志」分享）"
-                refreshLogUsage()
+                state.logStatus = if (path != null) "已保存到 $path" else "保存失败（Android 10 以下请用「导出运行日志」分享）"
+                onRefreshLogUsage()
             }
+        }
+
+        SettingId.LOG_RETENTION -> {
             MiSettingRow(
                 icon = Icons.Rounded.BugReport,
                 iconColor = Color(0xFFE67E22),
@@ -448,9 +977,12 @@ fun SettingsScreen(
                 val options = AppLog.RETENTION_OPTIONS
                 val current = options.indexOf(prefs.logRetentionDays).let { if (it < 0) 1 else it }
                 vm.setLogRetentionDays(options[(current + 1) % options.size])
-                logStatus = "保留策略：" + AppLog.describeRetention()
-                refreshLogUsage()
+                state.logStatus = "保留策略：" + AppLog.describeRetention()
+                onRefreshLogUsage()
             }
+        }
+
+        SettingId.VERBOSE_LOG -> {
             MiSettingRow(
                 icon = Icons.Rounded.Timer,
                 iconColor = Color(0xFF8E8E93),
@@ -462,59 +994,24 @@ fun SettingsScreen(
                 }
             ) {
                 vm.setLogVerbose(prefs.logVerbose != true)
-                logStatus = if (prefs.logVerbose == true) "详细日志已关闭" else "详细日志已开启，复现问题后再导出"
+                state.logStatus = if (prefs.logVerbose == true) "详细日志已关闭" else "详细日志已开启，复现问题后再导出"
             }
+        }
+
+        SettingId.CLEAN_LOG -> {
             MiSettingRow(
                 icon = Icons.Rounded.DeleteSweep,
                 iconColor = Color(0xFFFF3B30),
                 title = "立即清理日志",
-                subtitle = logUsage.ifBlank { "按保留期限删除过期文件" }
+                subtitle = state.logUsage.ifBlank { "按保留期限删除过期文件" }
             ) {
                 val removed = AppLog.cleanup("设置页手动清理")
-                logStatus = if (removed > 0) "已删除 $removed 个过期日志文件" else "没有需要清理的文件"
-                refreshLogUsage()
-            }
-            if (logStatus.isNotBlank()) {
-                Text(
-                    logStatus,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.miTextSecondary,
-                    modifier = Modifier.padding(start = 64.dp, end = 16.dp, top = 2.dp, bottom = 10.dp)
-                )
+                state.logStatus = if (removed > 0) "已删除 $removed 个过期日志文件" else "没有需要清理的文件"
+                onRefreshLogUsage()
             }
         }
 
-        MiGroup(visible = hit("帮助 教程 导览 新手 功能 说明 怎么用"), index = 7) {
-            MiSettingRow(
-                icon = Icons.Rounded.MenuBook,
-                iconColor = Color(0xFF5856D6),
-                title = "功能导览",
-                subtitle = "图文说明主要功能；有新功能时会自动补上"
-            ) { onOpenTutorial() }
-        }
-
-        MiGroup(visible = hit("HyperOS 超级岛 通知 同步"), index = 5) {
-            MiSettingRow(
-                icon = Icons.Rounded.Notifications,
-                iconColor = Color(0xFFFF3B30),
-                title = "HyperOS 超级岛",
-                subtitle = if (prefs.islandEnabled) "已启用，未开通时自动降级" else "已关闭"
-            ) { vm.setIslandEnabled(!prefs.islandEnabled) }
-            MiSettingRow(
-                icon = Icons.Rounded.Refresh,
-                iconColor = Color(0xFF0A84FF),
-                title = "同步今日待办到超级岛",
-                subtitle = "手动触发一次"
-            ) { vm.refreshIsland() }
-        }
-
-        MiGroup(visible = hit("交互 数据 触感 拖动 清除"), index = 6) {
-            MiSettingRow(
-                icon = Icons.Rounded.Vibration,
-                iconColor = Color(0xFF9B59D0),
-                title = "拖动触感反馈",
-                subtitle = if (prefs.hapticFeedback) "已开启" else "已关闭"
-            ) { vm.setHapticFeedback(!prefs.hapticFeedback) }
+        SettingId.CLEAR_DONE -> {
             MiSettingRow(
                 icon = Icons.Rounded.Delete,
                 iconColor = Color(0xFFFF3B30),
@@ -523,7 +1020,127 @@ fun SettingsScreen(
             ) { vm.clearCompleted() }
         }
 
-        MiGroup(visible = hit("关于 应用 版本 更新 开源"), index = 7) {
+        SettingId.BACKUP_EXPORT -> {
+            // 系统文件选择器：用户自己挑保存位置，不需要额外存储权限。
+            // 备份内容在拿到保存位置之后才生成，避免在进程/页面重建时丢失待写入的草稿。
+            val backupScope = rememberCoroutineScope()
+            val createBackupLauncher = rememberLauncherForActivityResult(
+                ActivityResultContracts.CreateDocument("application/json")
+            ) { uri ->
+                state.backupBusy = false
+                if (uri == null) {
+                    state.backupStatus = "已取消备份"
+                    state.backupError = false
+                } else {
+                    state.backupBusy = true
+                    state.backupError = false
+                    state.backupStatus = "正在写入备份文件…"
+                    backupScope.launch {
+                        val result = withContext(Dispatchers.IO) {
+                            runCatching {
+                                val draft = BackupManager.createBackup(context)
+                                BackupManager.writeToUri(context, uri, draft.json)
+                                draft
+                            }
+                        }
+                        state.backupBusy = false
+                        result.onSuccess { draft ->
+                            state.backupStatus =
+                                "已导出备份：${draft.todoCount} 条待办、${draft.noteCount} 条笔记"
+                            state.backupError = false
+                            AppLog.i("Backup", "已导出备份：${draft.todoCount} 条待办、${draft.noteCount} 条笔记")
+                        }.onFailure { e ->
+                            state.backupStatus = "备份失败：${e.message ?: "写入备份文件时出错"}"
+                            state.backupError = true
+                            AppLog.e("Backup", "写入备份文件失败", e)
+                        }
+                    }
+                }
+            }
+            MiSettingRow(
+                icon = Icons.Rounded.Backup,
+                iconColor = Color(0xFF34C759),
+                title = "备份全部数据",
+                subtitle = "把全部待办与笔记导出为本地备份文件（JSON）"
+            ) {
+                if (!state.backupBusy) {
+                    state.backupBusy = true
+                    state.backupError = false
+                    state.backupStatus = "请选择备份保存位置…"
+                    runCatching { createBackupLauncher.launch(BackupManager.suggestFileName()) }
+                        .onFailure { e ->
+                            state.backupBusy = false
+                            state.backupStatus = "无法打开文件选择器：${e.message ?: "请稍后重试"}"
+                            state.backupError = true
+                        }
+                }
+            }
+        }
+
+        SettingId.BACKUP_RESTORE -> {
+            val restoreScope = rememberCoroutineScope()
+            val openBackupLauncher = rememberLauncherForActivityResult(
+                ActivityResultContracts.OpenDocument()
+            ) { uri ->
+                state.backupBusy = false
+                if (uri == null) {
+                    state.backupStatus = "已取消选择备份文件"
+                    state.backupError = false
+                } else {
+                    state.backupBusy = true
+                    state.backupError = false
+                    state.backupStatus = "正在读取备份文件…"
+                    restoreScope.launch {
+                        val result = withContext(Dispatchers.IO) {
+                            runCatching { BackupManager.readFromUri(context, uri) }
+                        }
+                        state.backupBusy = false
+                        result.onSuccess { payload ->
+                            state.backupStatus = ""
+                            state.backupError = false
+                            // 不直接写入：先交给根布局弹确认框
+                            state.pendingRestore = payload
+                        }.onFailure { e ->
+                            state.backupStatus = e.message ?: "无法读取备份文件"
+                            state.backupError = true
+                            AppLog.w("Backup", "读取备份失败：${e.message}")
+                        }
+                    }
+                }
+            }
+            MiSettingRow(
+                icon = Icons.Rounded.SettingsBackupRestore,
+                iconColor = Color(0xFFFF9500),
+                title = "从备份恢复",
+                subtitle = "选择本地备份文件，用其内容替换当前全部数据"
+            ) {
+                if (!state.backupBusy) {
+                    state.backupBusy = true
+                    state.backupError = false
+                    state.backupStatus = "请选择要恢复的备份文件…"
+                    runCatching {
+                        openBackupLauncher.launch(
+                            arrayOf("application/json", "text/plain", "application/octet-stream")
+                        )
+                    }.onFailure { e ->
+                        state.backupBusy = false
+                        state.backupStatus = "无法打开文件选择器：${e.message ?: "请稍后重试"}"
+                        state.backupError = true
+                    }
+                }
+            }
+        }
+
+        SettingId.TUTORIAL -> {
+            MiSettingRow(
+                icon = Icons.Rounded.MenuBook,
+                iconColor = Color(0xFF5856D6),
+                title = "功能导览",
+                subtitle = "图文说明主要功能；有新功能时会自动补上"
+            ) { onOpenTutorial() }
+        }
+
+        SettingId.ABOUT_APP -> {
             MiSettingRow(
                 icon = Icons.Rounded.Info,
                 iconColor = Color(0xFF5AC8FA),
@@ -531,9 +1148,6 @@ fun SettingsScreen(
                 subtitle = "版本 ${BuildConfig.VERSION_NAME} · 检查更新 / 开源信息"
             ) { onOpenAbout() }
         }
-
-        // 三键导航条会盖住最后一行，底部按系统导航区让位
-        Spacer(Modifier.height(40.dp + nav.bottomSpace))
     }
 }
 
@@ -594,24 +1208,6 @@ private fun openExactAlarmSettings(context: android.content.Context): String {
     }
 }
 
-/** 打开「全屏提醒」开关（Android 14 起才存在） */
-private fun openFullScreenSettings(context: android.content.Context): String {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-        return "当前系统版本默认允许全屏提醒，无需设置"
-    }
-    val intent = android.content.Intent(
-        android.provider.Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT
-    ).apply {
-        data = android.net.Uri.parse("package:${context.packageName}")
-        addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-    }
-    return if (runCatching { context.startActivity(intent) }.isSuccess) {
-        "已打开「全屏提醒」，允许后锁屏也能全屏响起"
-    } else {
-        "无法打开设置页，请到 系统设置 → 应用 → 霜序 → 通知 → 全屏提醒 中允许"
-    }
-}
-
 /** 打开应用详情页：HyperOS 的「省电策略 / 自启动」入口都在这里 */
 private fun openAppDetailSettings(context: android.content.Context): String {
     val intent = android.content.Intent(
@@ -668,6 +1264,74 @@ private fun MiSettingRow(
             trailing()
         } else {
             Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = colors.miTextSecondary, modifier = Modifier.size(20.dp))
+        }
+    }
+}
+
+/** 恢复备份前的二次确认：明确列出备份内容、覆盖范围与不可撤销，确认前不会写入任何数据 */
+@Composable
+private fun RestoreBackupConfirmDialog(
+    backup: BackupPayload,
+    busy: Boolean,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit
+) {
+    val colors = LocalShuangxuColors.current
+    Dialog(onDismissRequest = { if (!busy) onDismiss() }) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(20.dp))
+                .background(colors.miCard)
+                .padding(horizontal = 20.dp, vertical = 18.dp)
+        ) {
+            Text(
+                text = "恢复本地备份",
+                style = MaterialTheme.typography.titleMedium,
+                color = colors.miTextPrimary,
+                fontWeight = FontWeight.SemiBold
+            )
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = buildString {
+                    append("备份时间：${BackupManager.formatTime(backup.exportedAt)}")
+                    if (backup.appVersion.isNotBlank()) append("（由 ${backup.appVersion} 导出）")
+                    append("\n备份包含 ${backup.todos.size} 条待办、${backup.notes.size} 条笔记。\n\n")
+                    append("恢复后会立即用备份内容替换当前全部待办和笔记，现有数据不会保留，且此操作不可撤销。")
+                },
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.miTextSecondary
+            )
+            Spacer(Modifier.height(16.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(40.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(colors.miCardAlt)
+                        .clickable(enabled = !busy) { onDismiss() },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("取消", style = MaterialTheme.typography.labelLarge, color = colors.miTextSecondary)
+                }
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(40.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (busy) colors.danger.copy(alpha = 0.55f) else colors.danger)
+                        .clickable(enabled = !busy) { onConfirm() },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = if (busy) "正在恢复…" else "确认恢复",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = Color.White,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+            }
         }
     }
 }

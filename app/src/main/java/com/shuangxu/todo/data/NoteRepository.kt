@@ -67,6 +67,11 @@ class NoteRepository private constructor(private val context: Context) {
         save(_notes.value.filterNot { it.id == id })
     }
 
+    /** 备份恢复：用备份中的全部笔记整体替换当前数据（保留原 id / 时间 / 标签等） */
+    fun replaceAll(list: List<Note>) {
+        save(list)
+    }
+
     fun togglePin(id: String) {
         save(_notes.value.map { if (it.id == id) it.copy(pinned = !it.pinned) else it })
     }

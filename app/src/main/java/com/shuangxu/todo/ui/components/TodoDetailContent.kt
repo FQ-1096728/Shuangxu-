@@ -150,12 +150,11 @@ private fun detailLines(todo: Todo, colors: ShuangxuColors): List<DetailLine> {
                 valueColor = if (todo.isOverdue) colors.danger else null
             )
             reminderText(todo.reminderMinutes).takeIf { it.isNotBlank() }?.let {
-                // 提醒方式写进同一行：不用再翻到新建页确认它是「通知」还是「闹钟」
-                val suffix = if (todo.isSystemAlarm) " · 系统闹钟" else ""
+                // 所有事项提醒统一联动系统闹钟，不再区分「通知 / 系统闹钟」两种方式
                 lines += DetailLine(
-                    if (todo.isSystemAlarm) Icons.Rounded.Alarm else Icons.Rounded.NotificationsActive,
+                    Icons.Rounded.Alarm,
                     "提醒",
-                    it + suffix
+                    it + " · 系统闹钟联动"
                 )
             }
             repeatText(todo.repeatRule).takeIf { it.isNotBlank() }?.let {

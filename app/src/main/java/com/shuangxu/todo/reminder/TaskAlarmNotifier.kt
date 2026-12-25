@@ -13,42 +13,27 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.shuangxu.todo.MainActivity
 import com.shuangxu.todo.R
-import com.shuangxu.todo.alarm.AlarmRingActivity
 import com.shuangxu.todo.data.Todo
 import com.shuangxu.todo.util.AppLog
 
 /**
- * 事项提醒的通知出口。
+ * 事项提醒的通知出口 —— 与手机系统闹钟联动的统一提醒。
  *
- * 两条通道：
- * - [CHANNEL_REMIND]：普通提醒，叮一声 + 通知栏横幅；
- * - [CHANNEL_ALARM]：闹钟提醒，用**闹钟音频**发声、锁屏可见、不可滑动清除，并带全屏意图，
- *   锁屏/息屏时直接拉起 [AlarmRingActivity]。
+ * 到点由系统闹钟触发后，这里只发一条高优先级「闹钟提醒」通知：
+ * - 使用闹钟音频通道（按闹钟音量发声，不被静音模式吞掉）；
+ * - 常驻通知栏，点「完成」或「稍后 10 分钟」才消失；
+ * - 不再拉起应用自己的全屏响铃页；点击通知直接回到应用。
  *
  * 通道一旦创建，声音等属性就由系统记住了，之后改代码也不会生效 —— 所以这里的属性
- * 只定一次，务必写对；要调整只能引导用户去系统的通知设置里改。
+ * 只定一次；要调整只能引导用户去系统的通知设置里改。
  */
 object TaskAlarmNotifier {
 
-    const val CHANNEL_REMIND = "shuangxu_task"
     const val CHANNEL_ALARM = "shuangxu_alarm"
 
     fun ensureChannels(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
-
-        if (manager.getNotificationChannel(CHANNEL_REMIND) == null) {
-            val channel = NotificationChannel(
-                CHANNEL_REMIND,
-                "事项提醒",
-                NotificationManager.IMPORTANCE_HIGH
-            ).apply {
-                description = "带时间的事项到点提醒"
-                enableVibration(true)
-                setShowBadge(true)
-            }
-            manager.createNotificationChannel(channel)
-        }
 
         if (manager.getNotificationChannel(CHANNEL_ALARM) == null) {
             val attrs = AudioAttributes.Builder()
@@ -60,10 +45,10 @@ object TaskAlarmNotifier {
                 ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
             val channel = NotificationChannel(
                 CHANNEL_ALARM,
-                "系统闹钟提醒",
+                "系统闹钟联动提醒",
                 NotificationManager.IMPORTANCE_HIGH
             ).apply {
-                description = "按闹钟音量响铃，锁屏时全屏显示，点「完成」或「稍后」才停"
+                description = "按闹钟音量响铃，在通知栏提醒；点「完成」或「稍后」才停"
                 setSound(sound, attrs)
                 enableVibration(true)
                 vibrationPattern = longArrayOf(0, 550, 320, 550, 320, 800)
@@ -87,7 +72,6 @@ object TaskAlarmNotifier {
             return
         }
 
-        val alarm = todo.isSystemAlarm
         val done = PendingIntent.getBroadcast(
             app,
             todo.id.hashCode() + 11,
@@ -114,18 +98,9 @@ object TaskAlarmNotifier {
             },
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        val ring = PendingIntent.getActivity(
-            app,
-            todo.id.hashCode() + 2,
-            Intent(app, AlarmRingActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-                putExtra(TaskReminderScheduler.EXTRA_TODO_ID, todo.id)
-            },
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
 
         val body = buildString {
-            append(if (alarm) "闹钟提醒" else "事项提醒")
+            append("系统闹钟联动")
             if (todo.primaryTime > 0L) {
                 append(" · ")
                 append(android.text.format.DateFormat.format("M月d日 HH:mm", todo.primaryTime))
@@ -134,43 +109,36 @@ object TaskAlarmNotifier {
             if (todo.note.isNotBlank()) append("\n").append(todo.note)
         }
 
-        val builder = NotificationCompat.Builder(app, if (alarm) CHANNEL_ALARM else CHANNEL_REMIND)
+        val builder = NotificationCompat.Builder(app, CHANNEL_ALARM)
             .setSmallIcon(R.drawable.ic_stat_alarm)
             .setContentTitle(todo.title.ifBlank { "事项提醒" })
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
-            .setContentIntent(if (alarm) ring else open)
-            .setCategory(
-                if (alarm) NotificationCompat.CATEGORY_ALARM else NotificationCompat.CATEGORY_REMINDER
-            )
+            .setContentIntent(open)
+            .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-            .setAutoCancel(!alarm)
-            // 闹钟通知保持常驻：按了才会停，误滑掉也不会「悄悄错过」
-            .setOngoing(alarm)
+            .setAutoCancel(false)
+            // 闹钟通知保持常驻：按了「完成 / 稍后」才停，误滑掉也不会「悄悄错过」
+            .setOngoing(true)
             .setWhen(System.currentTimeMillis())
             .setShowWhen(true)
             .addAction(0, "完成", done)
             .addAction(0, "稍后 ${TaskReminderScheduler.SNOOZE_MINUTES} 分钟", snooze)
 
-        if (alarm) {
-            // 锁屏 / 息屏时直接拉起响铃页；系统未授予全屏权限时会退化成横幅
-            builder.setFullScreenIntent(ring, true)
-        }
-
         runCatching {
             NotificationManagerCompat.from(app).notify(idOf(todo.id), builder.build())
-            AppLog.d("Reminder", "已发${if (alarm) "闹钟" else "提醒"}：${todo.title} · $body")
+            AppLog.d("Reminder", "已发系统闹钟联动提醒：${todo.title} · $body")
         }.onFailure { AppLog.e("Reminder", "发事项提醒失败", it) }
     }
 
-    /** 设置页「试响一次」用：不落地任何数据，直接走一遍闹钟链路 */
+    /** 设置页「试响一次」用：不落地任何数据，直接走一遍系统闹钟 → 通知链路 */
     fun showTest(context: Context) {
         val todo = Todo(
-            // 固定 id：响铃页点「关闭」时靠它把这条测试通知撤掉
+            // 固定 id：重复试响覆盖同一条通知
             id = "test-alarm",
-            title = "闹钟提醒测试",
-            note = "听到闹钟声并看到全屏页面，说明权限都配好了",
+            title = "系统闹钟联动测试",
+            note = "听到闹钟声并看到这条通知，说明系统闹钟联动正常",
             dueAt = System.currentTimeMillis(),
             reminderMinutes = 0,
             alarmStyle = Todo.ALARM_CLOCK

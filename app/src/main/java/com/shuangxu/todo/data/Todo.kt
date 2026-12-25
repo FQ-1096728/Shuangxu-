@@ -22,7 +22,8 @@ import java.util.UUID
  * @param spanEndDay 长期/打卡任务的结束日（当天 0 点），0 表示不设结束
  * @param checkIns 打卡任务已打卡日期，格式 yyyy-MM-dd
  * @param remindMinuteOfDay 打卡任务的每日提醒时间（当天第几分钟 0..1439），null 表示不提醒
- * @param alarmStyle 提醒方式：notification=普通通知 alarm=系统闹钟；null 为旧数据，按通知处理
+ * @param alarmStyle 历史字段：旧版本区分 notification=普通通知 / alarm=系统闹钟；新版本所有事项提醒
+ *                   统一与系统闹钟联动，该字段仅用于兼容旧数据，不再影响调度与提醒方式
  *
  * 注意：kind / checkIns 声明为可空是为了兼容旧版本数据 ——
  * Gson 走 Unsafe 分配对象，JSON 里缺字段时会把引用类型写成 null，
@@ -242,7 +243,7 @@ data class Todo(
         /** 提醒方式：普通通知（默认） */
         const val ALARM_NOTIFICATION = "notification"
 
-        /** 提醒方式：系统闹钟（精确闹钟 + 闹钟音量响铃 + 全屏） */
+        /** 提醒方式历史值：新版本所有提醒统一联动系统闹钟 */
         const val ALARM_CLOCK = "alarm"
     }
 }

@@ -239,8 +239,6 @@ fun AddTodoDialog(
     /** 打卡提醒时间：当天第几分钟，-1 = 不提醒 */
     var habitRemind by remember { mutableStateOf(initial?.habitRemindMinute ?: -1) }
     var showHabitTime by remember { mutableStateOf(false) }
-    /** 提醒方式：通知 / 系统闹钟（只有单次事项用得上） */
-    var alarmStyle by remember { mutableStateOf(initial?.alarmStyleOrDefault ?: Todo.ALARM_NOTIFICATION) }
     var timeSelection by remember {
         mutableStateOf(
             TimeSelection(
@@ -328,9 +326,9 @@ fun AddTodoDialog(
                 spanEndDay = if (kind == Todo.KIND_LONGTERM) spanEnd else 0L,
                 checkIns = initial?.checkInList ?: emptyList(),
                 remindMinuteOfDay = if (kind == Todo.KIND_HABIT) habitRemind else -1,
-                // 只有「单次事项 + 选了提醒时间」才谈得上系统闹钟，其余的归一到通知
+                // 单次事项选了提醒时间的都统一走「系统闹钟联动」；其他类型不参与事项提醒调度
                 alarmStyle = if (single && timeSelection.reminderMinutes >= 0) {
-                    alarmStyle
+                    Todo.ALARM_CLOCK
                 } else {
                     Todo.ALARM_NOTIFICATION
                 }
@@ -639,7 +637,7 @@ fun AddTodoDialog(
                                     append(formatChineseTime(timeSelection.dueAt))
                                 }
                                 if (timeSelection.reminderMinutes >= 0) {
-                                    append(if (alarmStyle == Todo.ALARM_CLOCK) " · 系统闹钟" else " · 通知提醒")
+                                    append(" · 系统闹钟联动")
                                 }
                             },
                             style = MaterialTheme.typography.labelMedium,
@@ -649,33 +647,16 @@ fun AddTodoDialog(
 
                     if (timeSelection.primaryTime > 0L) {
                         Spacer(Modifier.height(18.dp))
-                        SectionLabel("提醒方式")
-                        NexioSegmentedControl(
-                            options = listOf(
-                                NexioSegment("通知", icon = Icons.Rounded.Notifications),
-                                NexioSegment("系统闹钟", icon = Icons.Rounded.Alarm)
-                            ),
-                            selectedIndex = if (alarmStyle == Todo.ALARM_CLOCK) 1 else 0,
-                            onSelect = { alarmStyle = if (it == 1) Todo.ALARM_CLOCK else Todo.ALARM_NOTIFICATION },
-                            modifier = Modifier.fillMaxWidth(),
-                            height = 44.dp,
-                            cornerRadius = 15.dp,
-                            enabled = timeSelection.reminderMinutes >= 0
-                        )
-                        Spacer(Modifier.height(10.dp))
-                        val warning = alarmStyle == Todo.ALARM_CLOCK &&
-                            !exactAlarmReady &&
-                            timeSelection.reminderMinutes >= 0
+                        SectionLabel("提醒 · 系统闹钟联动")
+                        val warning = !exactAlarmReady && timeSelection.reminderMinutes >= 0
                         Text(
                             text = when {
                                 timeSelection.reminderMinutes < 0 ->
-                                    "还没选提醒时间：在上面「时间」里设一个提醒，这条才会响"
+                                    "还没选提醒时间：在上面「时间」里选一个提醒（不提醒 = 关闭），这条才会响"
                                 warning ->
-                                    "尚未获得「闹钟与提醒」权限，会先按普通通知响；到 设置 → 提醒与闹钟 里开启"
-                                alarmStyle == Todo.ALARM_CLOCK ->
-                                    "按闹钟音量响铃，锁屏时全屏亮起，点「完成」或「稍后」才停"
+                                    "尚未获得「闹钟与提醒」权限，到点可能略有延迟；到 设置 → 提醒与权限 里开启"
                                 else ->
-                                    "到点发一条通知，点开就能处理，不打断你正在做的事"
+                                    "到点会联动手机系统闹钟：按闹钟音量响铃并在通知栏提醒，点「完成」或「稍后 10 分钟」才停；修改时间会自动更新，完成或删除会自动取消"
                             },
                             style = MaterialTheme.typography.labelMedium,
                             color = if (warning) colors.danger else colors.textSecondary
