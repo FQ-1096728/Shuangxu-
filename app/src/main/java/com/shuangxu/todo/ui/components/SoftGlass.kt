@@ -12,6 +12,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.shuangxu.todo.ui.nexioui.NexioCornerShape
 import com.shuangxu.todo.ui.theme.LocalCornerRadius
 import com.shuangxu.todo.ui.theme.LocalHighContrast
 import com.shuangxu.todo.ui.theme.LocalShuangxuColors
@@ -101,7 +102,7 @@ fun SoftGlassSurface(
     glowEnabled: Boolean = true,
     content: @Composable BoxScope.() -> Unit
 ) {
-    val shape = RoundedCornerShape(radius)
+    val shape = NexioCornerShape(radius)
     Box(
         modifier = modifier.softGlass(shape = shape, tier = tier, glowEnabled = glowEnabled),
         content = content

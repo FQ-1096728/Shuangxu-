@@ -1,7 +1,6 @@
 package com.shuangxu.todo.ui.components
 
 import android.graphics.Bitmap
-import android.os.Build
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
@@ -14,9 +13,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
@@ -24,41 +21,49 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.ImageShader
 import androidx.compose.ui.graphics.ShaderBrush
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
+import com.haooz.softglass.backdrop.GlassBackdrop
+import com.haooz.softglass.backdrop.drawBackdrop
+import com.haooz.softglass.backdrop.shadow.Shadow
+import com.haooz.softglass.glass.BarFill
+import com.haooz.softglass.glass.BrightLargeTone
+import com.haooz.softglass.glass.GlassFill
+import com.haooz.softglass.glass.GlassTone
+import com.haooz.softglass.shape.ContinuousCapsule
+import com.haooz.softglass.shape.ContinuousRoundedRectangle
+import com.shuangxu.todo.ui.glass.isLiveGlassSupported
+import com.shuangxu.todo.ui.glass.rememberChromeGlassStyle
+import com.shuangxu.todo.ui.glass.rememberLiveGlassEffects
 import com.shuangxu.todo.ui.theme.LocalCornerRadius
 import com.shuangxu.todo.ui.theme.LocalGlassScale
 import com.shuangxu.todo.ui.theme.LocalHighContrast
 import com.shuangxu.todo.ui.theme.LocalReduceTransparency
 import com.shuangxu.todo.ui.theme.LocalShuangxuColors
-import kotlin.math.roundToInt
 
 /**
- * 功能层柔光玻璃表面（底部导航胶囊、添加圆钮、动作菜单、设置页搜索胶囊等浮动操作层）。
+ * 功能层柔光玻璃表面（底部导航胶囊、添加圆钮、顶栏按钮、长按浮窗等浮动操作层）。
  *
- * v1.4.1 起在具备真实背景采样（[backdrop] 非空）且系统支持 RenderEffect（Android 12+）、
- * 未开启「降低透明度 / 高对比度」时，走**实时柔光玻璃**路径：
- * 1. 底：把 [backdrop] 里录下的真实滚动内容按位置平移过来并实时高斯模糊（[backdropBlur]）；
- * 2. 面：半透明玻璃底（浅 #FBFBFD 58% / 深 #1C1C1E 55%）+ 128px 细磨砂微噪；
- * 3. 内侧发光：沿边缘向内的多层白色柔光；外侧阴影 + 单色发丝描边 + 按压缩放；
- * 4. 内容层（图标、文字、选中胶囊）保持锐利。
+ * 渲染路径与参考项目 NexioSchedule 完全一致 —— 直接使用 SoftGlass 引擎：
+ * 1. [backdrop] 非空且系统支持 RenderEffect（Android 12+）、未开启「降低透明度 / 高对比度」时，
+ *    走 `drawBackdrop`：按连续圆角（G2）裁剪，采样层实时高斯模糊（6dp）+ AGSL 实时着色器
+ *    （倒角折射、方向光与边缘高光、压暗与调色），投影由库自己按同一轮廓绘制；
+ * 2. 没有采样源（设置页搜索胶囊、笔记页新建按钮）或系统不支持时，退回静态云母实色底
+ *    （浅 #F8F8FA / 深 #242424 + 柔光 + 细磨砂 + 内发光 + 描边）。
  *
- * 没有背景源（弹窗内、独立页面）或系统不支持时，退回 v1.3.9 的**纯色扁平云母**：
- * 实色底（浅 #F8F8FA / 深 #242424）+ 磨砂纹理 + 内发光 + 外阴影 + 描边。
- * 高对比度模式改为实色底 + 1.5dp 实线描边；系统「降低透明度」时保持完全不透明。
- *
- * 仅用于导航栏、添加按钮等功能层控件，不用于列表或卡片等内容层。
+ * 内容层（图标、文字、选中胶囊）画在玻璃之上，保持锐利。
  */
 @Composable
 fun AppleGlassSurface(
@@ -66,31 +71,25 @@ fun AppleGlassSurface(
     radius: Dp = LocalCornerRadius.current,
     glowEnabled: Boolean = true,
     interactionSource: MutableInteractionSource? = null,
-    backdrop: BackdropState? = null,
-    blurRadius: Dp = 24.dp,
+    backdrop: GlassBackdrop? = null,
+    blurRadius: Dp = 6.dp,
+    /** AGSL 程序缓存键：不同尺寸 / 样式的控件必须传不同 key，否则 uniform 会互相覆盖。 */
+    shaderKey: String = "shuangxu_glass_surface",
+    /** true = 连续胶囊（圆形 / 椭圆按钮）；false = 按 [radius] 的连续圆角矩形。 */
+    capsule: Boolean = false,
+    tone: GlassTone = BrightLargeTone,
+    fill: GlassFill = BarFill,
     content: @Composable BoxScope.() -> Unit
 ) {
     val colors = LocalShuangxuColors.current
     val highContrast = LocalHighContrast.current
     val reduceTransparency = LocalReduceTransparency.current
-    val shape = RoundedCornerShape(radius)
     val scale = LocalGlassScale.current
 
-    // 实时背景模糊：需要背景采样源、Android 12+ RenderEffect，且未开启降低透明度 / 高对比度
-    val blurActive = backdrop != null &&
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+    // 实时玻璃：需要采样源、Android 12+ RenderEffect，且未开降低透明度 / 高对比度
+    val glassActive = backdrop != null &&
+        isLiveGlassSupported() &&
         !reduceTransparency && !highContrast
-
-    // 纯色云母底（无模糊回退）：不做任何渐变；浅色略压成冷灰白，内侧白光才看得出来
-    // 有真实模糊时改为半透明玻璃底，让磨砂后的内容若隐若现
-    val surfaceColor = when {
-        blurActive && colors.isDark -> Color(0xFF1C1C1E).copy(alpha = 0.55f)
-        blurActive -> Color(0xFFFBFBFD).copy(alpha = 0.58f)
-        colors.isDark -> Color(0xFF242424)
-        else -> Color(0xFFF8F8FA)
-    }
-    val hairline = if (colors.isDark) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.08f)
-    val innerGlowAlpha = if (colors.isDark) 0.30f else 0.85f
 
     // 按压反馈：pointer-down 即生效，临界阻尼收尾
     val fallbackSource = remember { MutableInteractionSource() }
@@ -99,15 +98,72 @@ fun AppleGlassSurface(
     val pressScale by animateFloatAsState(
         targetValue = if (pressed) 0.96f else 1f,
         animationSpec = spring(dampingRatio = 1f, stiffness = 1400f),
-        label = "nav-press"
+        label = "glass-press"
     )
 
-    // 外侧阴影：比原来更明显，浅色柔灰 / 深色深黑
-    val elevation = if (colors.isDark) 20.dp else 14.dp
-    val shadowColor = Color.Black.copy(alpha = if (colors.isDark) 0.55f else 0.18f)
+    if (glassActive) {
+        val activeBackdrop = backdrop!!
+        // 形状只由半径决定：胶囊用 50% 连续圆角，其余用连续圆角矩形（G2 场）
+        val shape: Shape = remember(radius, capsule) {
+            if (capsule) ContinuousCapsule() else ContinuousRoundedRectangle(radius)
+        }
+        // drawBackdrop 按引用比较 shape / effects / shadow / layerBlock：必须 remember
+        val shapeBlock: () -> Shape = remember(shape) { { shape } }
+        val style = rememberChromeGlassStyle(colors.isDark, tone = tone, fill = fill)
+        val radiusPx = if (capsule) null else with(LocalDensity.current) { radius.toPx() }
+        val effects = rememberLiveGlassEffects(
+            style = style,
+            key = shaderKey,
+            blurRadius = blurRadius,
+            radiusPx = radiusPx
+        )
+        val shadowBlock: () -> Shadow? = remember(glowEnabled) {
+            if (glowEnabled) {
+                {
+                    Shadow(
+                        radius = if (colors.isDark) 22.dp else 16.dp,
+                        offset = DpOffset(0.dp, if (colors.isDark) 8.dp else 6.dp),
+                        color = Color.Black.copy(alpha = if (colors.isDark) 0.42f else 0.14f)
+                    )
+                }
+            } else {
+                { null }
+            }
+        }
+        val layerBlock: androidx.compose.ui.graphics.GraphicsLayerScope.() -> Unit =
+            remember(pressScale) {
+                {
+                    scaleX = pressScale
+                    scaleY = pressScale
+                }
+            }
+        Box(
+            modifier = modifier.drawBackdrop(
+                backdrop = activeBackdrop,
+                shape = shapeBlock,
+                effects = effects,
+                shadow = shadowBlock,
+                layerBlock = layerBlock,
+            ),
+            content = content
+        )
+        return
+    }
 
-    // 玻璃在根坐标系中的位置：背景模糊据此把源图层平移到玻璃正下方
-    var glassPos by remember { mutableStateOf(IntOffset.Zero) }
+    // ---- 回退：静态云母 / 高对比度实色（无采样源或系统不支持 RenderEffect） ----
+    val shape = RoundedCornerShape(radius)
+    val surfaceTint = when {
+        highContrast && colors.isDark -> Color.Black
+        highContrast -> Color.White
+        colors.isDark -> Color(0xFF242424)
+        else -> Color(0xFFF8F8FA)
+    }
+    val hairline = if (colors.isDark) Color.White.copy(alpha = 0.16f) else Color.Black.copy(alpha = 0.07f)
+    val innerGlowAlpha = if (colors.isDark) 0.26f else 0.95f
+    val sheenAlpha = if (colors.isDark) 0.12f else 0.30f
+
+    val elevation = if (colors.isDark) 22.dp else 16.dp
+    val shadowColor = Color.Black.copy(alpha = if (colors.isDark) 0.58f else 0.20f)
 
     Box(
         modifier = modifier
@@ -132,31 +188,12 @@ fun AppleGlassSurface(
                 .fillMaxSize()
                 .clip(shape)
         ) {
-            // 第 1 层：实时模糊的背景（仅柔光玻璃路径）
-            if (blurActive) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .backdropBlur(
-                            state = backdrop!!,
-                            glassPos = { glassPos },
-                            blurRadius = blurRadius
-                        )
-                )
-            }
-
-            // 第 2 层：玻璃底 + 磨砂 + 内发光 + 描边（叠在模糊背景之上、内容之下）
             Box(
                 Modifier
                     .fillMaxSize()
-                    .onGloballyPositioned { coords ->
-                        val pos = coords.positionInRoot()
-                        val next = IntOffset(pos.x.roundToInt(), pos.y.roundToInt())
-                        if (glassPos != next) glassPos = next
-                    }
                     .then(
                         if (highContrast) {
-                            Modifier.background(if (colors.isDark) Color.Black else Color.White, shape)
+                            Modifier.background(surfaceTint, shape)
                         } else {
                             Modifier.drawWithCache {
                                 val grainBrush = ShaderBrush(
@@ -165,12 +202,20 @@ fun AppleGlassSurface(
                                 val radiusPx = radius.toPx()
                                 val glowDepth = 10.dp.toPx()
                                 val glowLayers = 16
+                                val sheen = Brush.linearGradient(
+                                    0f to Color.White.copy(alpha = sheenAlpha),
+                                    0.42f to Color.Transparent,
+                                    0.78f to Color.White.copy(alpha = sheenAlpha * 0.16f),
+                                    1f to Color.White.copy(alpha = sheenAlpha * 0.34f),
+                                    start = Offset.Zero,
+                                    end = Offset(size.width, size.height)
+                                )
                                 onDrawBehind {
-                                    drawRect(surfaceColor)
+                                    drawRect(surfaceTint)
+                                    drawRect(brush = sheen)
                                     drawRect(grainBrush)
-                                    // 内侧发光：沿边缘向内叠多层逐渐减弱、变淡的白色描边
                                     for (i in 0 until glowLayers) {
-                                        val t = i / (glowLayers - 1f) // 0 贴边 → 1 内侧
+                                        val t = i / (glowLayers - 1f)
                                         val inset = glowDepth * t
                                         val alpha = innerGlowAlpha * (1f - t) * (1f - t)
                                         if (alpha <= 0.002f) continue
@@ -196,9 +241,8 @@ fun AppleGlassSurface(
                         } else hairline,
                         shape = shape
                     )
-            ) {
-                Box(modifier = Modifier.fillMaxSize(), content = content)
-            }
+            )
+            Box(modifier = Modifier.fillMaxSize(), content = content)
         }
     }
 }

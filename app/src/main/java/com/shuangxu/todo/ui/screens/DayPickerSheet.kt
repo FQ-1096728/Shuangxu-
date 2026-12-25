@@ -1,8 +1,10 @@
 package com.shuangxu.todo.ui.screens
 
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -54,9 +56,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.shuangxu.todo.ui.nexioui.NexioChip
+import com.shuangxu.todo.ui.nexioui.NexioCornerShape
+import com.shuangxu.todo.ui.nexioui.NexioIconButton
+import com.shuangxu.todo.ui.nexioui.rememberNexioShape
 import com.shuangxu.todo.ui.theme.LocalCornerRadius
 import com.shuangxu.todo.ui.theme.LocalReduceMotion
 import com.shuangxu.todo.ui.theme.LocalShuangxuColors
+import com.shuangxu.todo.ui.theme.animateNexioColor
+import com.shuangxu.todo.ui.theme.rememberNexioPressScale
 import com.shuangxu.todo.util.formatDateFull
 import com.shuangxu.todo.util.startOfDay
 import java.util.Calendar
@@ -143,7 +151,12 @@ fun DayPickerSheet(
                     }
                     .background(
                         colors.sheetBackground,
-                        RoundedCornerShape(topStart = radius + 8.dp, topEnd = radius + 8.dp)
+                        NexioCornerShape(
+                            topStart = radius + 8.dp,
+                            topEnd = radius + 8.dp,
+                            bottomEnd = 0.dp,
+                            bottomStart = 0.dp
+                        )
                     )
             ) {
                 Row(
@@ -152,18 +165,30 @@ fun DayPickerSheet(
                         .padding(horizontal = 16.dp, vertical = 14.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    HeaderCircle(icon = Icons.Rounded.Close, label = "关闭", onClick = onDismiss)
+                    NexioIconButton(
+                        icon = Icons.Rounded.Close,
+                        contentDescription = "关闭",
+                        onClick = onDismiss,
+                        size = 38.dp,
+                        iconSize = 20.dp,
+                        containerColor = colors.miCardAlt,
+                        contentColor = colors.textSecondary
+                    )
                     Text(
                         text = title,
-                        style = MaterialTheme.typography.titleMedium,
+                        style = MaterialTheme.typography.titleLarge,
                         color = colors.textPrimary,
                         modifier = Modifier.weight(1f),
                         textAlign = TextAlign.Center
                     )
-                    HeaderCircle(
+                    NexioIconButton(
                         icon = Icons.Rounded.Check,
-                        label = "确定",
-                        onClick = { onConfirm(selected) }
+                        contentDescription = "确定",
+                        onClick = { onConfirm(selected) },
+                        size = 38.dp,
+                        iconSize = 20.dp,
+                        containerColor = colors.accent,
+                        contentColor = Color.White
                     )
                 }
 
@@ -225,24 +250,35 @@ fun DayPickerSheet(
                                     }.timeInMillis
                                     val isSelected = dayMillis == selected
                                     val isToday = dayMillis == startOfDay(System.currentTimeMillis())
+                                    val cellInteraction = remember { MutableInteractionSource() }
+                                    val cellScale = rememberNexioPressScale(cellInteraction, 0.9f)
+                                    val cellBg by animateNexioColor(if (isSelected) colors.accent else Color.Transparent, 180)
+                                    val cellText by animateNexioColor(if (isSelected) Color.White else colors.textPrimary, 180)
                                     Box(
                                         modifier = Modifier
                                             .weight(1f)
                                             .height(44.dp)
                                             .padding(2.dp)
+                                            .graphicsLayer {
+                                                scaleX = cellScale
+                                                scaleY = cellScale
+                                            }
                                             .clip(CircleShape)
-                                            .background(if (isSelected) colors.accent else Color.Transparent)
+                                            .background(cellBg)
                                             .then(
                                                 if (isToday && !isSelected) {
                                                     Modifier.border(1.dp, colors.accent, CircleShape)
                                                 } else Modifier
                                             )
-                                            .clickable { selected = dayMillis },
+                                            .clickable(
+                                                interactionSource = cellInteraction,
+                                                indication = LocalIndication.current
+                                            ) { selected = dayMillis },
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Text(
                                             text = day.toString(),
-                                            color = if (isSelected) Color.White else colors.textPrimary,
+                                            color = cellText,
                                             fontSize = 14.sp,
                                             fontWeight = if (isToday || isSelected) FontWeight.Bold else FontWeight.Normal
                                         )
@@ -263,23 +299,14 @@ fun DayPickerSheet(
                                     timeInMillis = startOfDay(quickBase)
                                     add(Calendar.DAY_OF_MONTH, offset)
                                 }.timeInMillis
-                                Box(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .height(38.dp)
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(
-                                            if (target == selected) colors.accent else colors.accentSoft
-                                        )
-                                        .clickable { selected = target },
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        label,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = if (target == selected) Color.White else colors.accent
-                                    )
-                                }
+                                NexioChip(
+                                    text = label,
+                                    selected = target == selected,
+                                    onClick = { selected = target },
+                                    modifier = Modifier.weight(1f),
+                                    height = 40.dp,
+                                    cornerRadius = 13.dp
+                                )
                             }
                         }
                     }

@@ -1,11 +1,12 @@
 package com.shuangxu.todo.ui.components
 
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
@@ -15,25 +16,36 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.SliderColors
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import com.shuangxu.todo.ui.theme.LocalReduceMotion
 import com.shuangxu.todo.ui.theme.LocalShuangxuColors
+import kotlin.math.abs
+import kotlinx.coroutines.launch
 
 /**
- * Nexio / HyperOS 风格开关：48 × 26dp 轨道、20dp 白色圆形 thumb、四周 3dp 内边距。
+ * NexioUI / HyperOS 风格开关（对齐文档 8.1 Switch）：
+ * 48×26dp 轨道、20dp 白色 thumb、3dp 内边距；**跟手拖拽 + 甩动吸附 + thumb 拉伸形变**。
  *
- * 取值对齐 NexioUI `SwitchDefaults`（COUI 样式）：
- * - 打开时轨道用主题强调蓝（#3482FF / #277AF7），关闭时浅色 #E5E5E5、深色 #505050；
- * - thumb 始终白色并带一层极轻阴影；
- * - 切换走与 Nexio 一致的临界阻尼弹簧，减少动态效果时立即落位。
+ * - 按住拖动时 thumb 跟着手指走，并按进度实时拉长（最多 +6dp），松手按位置 / 甩动速度吸附；
+ * - 轻点仍然直接切换（走弹簧动画）；
+ * - 打开时轨道用强调蓝（#3482FF / #277AF7），关闭时浅色 #E5E5E5、深色 #505050；
+ * - thumb 始终白色并带极轻阴影；「减弱动态」时所有过渡瞬时切换。
  */
 @Composable
 fun NexioSwitch(
@@ -44,28 +56,48 @@ fun NexioSwitch(
 ) {
     val colors = LocalShuangxuColors.current
     val reduceMotion = LocalReduceMotion.current
+    val density = LocalDensity.current
+    val scope = rememberCoroutineScope()
 
-    val trackColor by animateColorAsState(
-        targetValue = when {
-            !enabled -> if (checked) colors.accent.copy(alpha = 0.3f) else (if (colors.isDark) Color(0x80505050) else Color(0x80E5E5E5))
-            checked -> colors.accent
-            else -> if (colors.isDark) Color(0xFF505050) else Color(0xFFE5E5E5)
-        },
-        animationSpec = spring(dampingRatio = 0.9f, stiffness = 600f),
-        label = "nexio-switch-track"
-    )
-    val thumbOffset by animateDpAsState(
-        targetValue = if (checked) 25.dp else 3.dp,
-        animationSpec = if (reduceMotion) spring(stiffness = 100000f) else spring(dampingRatio = 0.78f, stiffness = 560f),
-        label = "nexio-switch-thumb"
-    )
+    val progress = remember { Animatable(if (checked) 1f else 0f) }
+    LaunchedEffect(checked) {
+        progress.animateTo(
+            targetValue = if (checked) 1f else 0f,
+            animationSpec = if (reduceMotion) snap() else spring(dampingRatio = 0.78f, stiffness = 560f)
+        )
+    }
+
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
+    var dragging by remember { mutableStateOf(false) }
+    var handledDrag by remember { mutableStateOf(false) }
+
+    // 按压 / 拖拽时整体略缩，thumb 按进度拉伸
     val pressScale by animateFloatAsState(
-        targetValue = if (enabled && pressed) 0.96f else 1f,
+        targetValue = if (enabled && (pressed || dragging)) 0.96f else 1f,
         animationSpec = spring(dampingRatio = 1f, stiffness = 1400f),
         label = "nexio-switch-press"
     )
+    val stretch by animateFloatAsState(
+        targetValue = if (enabled && (pressed || dragging)) 1f else 0f,
+        animationSpec = if (reduceMotion) snap() else spring(dampingRatio = 0.6f, stiffness = 900f),
+        label = "nexio-switch-stretch"
+    )
+
+    val offTrack = if (colors.isDark) Color(0xFF505050) else Color(0xFFE5E5E5)
+    val trackColor = when {
+        !enabled && checked -> colors.accent.copy(alpha = 0.3f)
+        !enabled -> offTrack.copy(alpha = 0.5f)
+        else -> lerp(offTrack, colors.accent, progress.value.coerceIn(0f, 1f))
+    }
+
+    // thumb 几何：3dp 起始，行程 22dp；拉伸时宽度 20dp → 26dp，向两侧对称长出并收敛在轨道内
+    val travel = with(density) { 22.dp.toPx() }
+    val stretchPx = stretch * with(density) { 6.dp.toPx() }
+    val thumbWidthPx = with(density) { 20.dp.toPx() } + stretchPx
+    val trackWidthPx = with(density) { 48.dp.toPx() }
+    val thumbLeftPx = (with(density) { 3.dp.toPx() } + travel * progress.value - stretchPx / 2f)
+        .coerceIn(0f, (trackWidthPx - thumbWidthPx).coerceAtLeast(0f))
 
     Box(
         modifier = modifier
@@ -76,6 +108,50 @@ fun NexioSwitch(
             }
             .clip(CircleShape)
             .background(trackColor)
+            .pointerInput(enabled) {
+                if (!enabled) return@pointerInput
+                var tracker: VelocityTracker? = null
+                detectHorizontalDragGestures(
+                    onDragStart = {
+                        dragging = true
+                        handledDrag = false
+                        tracker = VelocityTracker()
+                    },
+                    onHorizontalDrag = { change, dragAmount ->
+                        change.consume()
+                        handledDrag = true
+                        tracker?.addPosition(change.uptimeMillis, change.position)
+                        val next = (progress.value + dragAmount / travel).coerceIn(0f, 1f)
+                        scope.launch { progress.snapTo(next) }
+                    },
+                    onDragEnd = {
+                        val velocity = tracker?.calculateVelocity()?.x ?: 0f
+                        tracker = null
+                        dragging = false
+                        val target = when {
+                            abs(velocity) > 320f -> velocity > 0f
+                            else -> progress.value > 0.5f
+                        }
+                        scope.launch {
+                            progress.animateTo(
+                                targetValue = if (target) 1f else 0f,
+                                animationSpec = if (reduceMotion) snap() else spring(dampingRatio = 0.78f, stiffness = 560f)
+                            )
+                        }
+                        if (handledDrag) onCheckedChange(target)
+                    },
+                    onDragCancel = {
+                        tracker = null
+                        dragging = false
+                        scope.launch {
+                            progress.animateTo(
+                                targetValue = if (checked) 1f else 0f,
+                                animationSpec = if (reduceMotion) snap() else spring(dampingRatio = 0.78f, stiffness = 560f)
+                            )
+                        }
+                    }
+                )
+            }
             .clickable(
                 enabled = enabled,
                 interactionSource = interaction,
@@ -85,9 +161,15 @@ fun NexioSwitch(
     ) {
         Box(
             modifier = Modifier
-                .offset(x = thumbOffset)
-                .size(20.dp)
-                .shadow(elevation = 2.dp, shape = CircleShape, clip = false, ambientColor = Color(0x33000000), spotColor = Color(0x33000000))
+                .offset { androidx.compose.ui.unit.IntOffset(thumbLeftPx.toInt(), 0) }
+                .size(width = with(density) { thumbWidthPx.toDp() }, height = 20.dp)
+                .shadow(
+                    elevation = 2.dp,
+                    shape = CircleShape,
+                    clip = false,
+                    ambientColor = Color(0x33000000),
+                    spotColor = Color(0x33000000)
+                )
                 .clip(CircleShape)
                 .background(Color.White)
         )

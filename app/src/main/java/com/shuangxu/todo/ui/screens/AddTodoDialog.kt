@@ -2,13 +2,20 @@ package com.shuangxu.todo.ui.screens
 
 import android.app.AlarmManager
 import android.os.Build
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -68,7 +75,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
@@ -88,6 +94,17 @@ import androidx.compose.ui.window.DialogProperties
 import com.shuangxu.todo.data.Note
 import com.shuangxu.todo.data.Todo
 import com.shuangxu.todo.ui.components.NexioSwitch
+import com.shuangxu.todo.ui.nexioui.NexioButton
+import com.shuangxu.todo.ui.nexioui.NexioChip
+import com.shuangxu.todo.ui.nexioui.NexioCornerShape
+import com.shuangxu.todo.ui.nexioui.NexioDialogCard
+import com.shuangxu.todo.ui.nexioui.NexioProgressBar
+import com.shuangxu.todo.ui.nexioui.NexioSegment
+import com.shuangxu.todo.ui.nexioui.NexioSegmentedControl
+import com.shuangxu.todo.ui.nexioui.NexioTextField
+import com.shuangxu.todo.ui.nexioui.NexioTextButton
+import com.shuangxu.todo.ui.nexioui.rememberNexioShape
+import com.shuangxu.todo.ui.theme.rememberNexioPressScale
 import com.shuangxu.todo.ui.theme.LocalCornerRadius
 import com.shuangxu.todo.ui.theme.LocalReduceMotion
 import com.shuangxu.todo.ui.theme.LocalShuangxuColors
@@ -321,8 +338,8 @@ fun AddTodoDialog(
         )
     }
 
-    // 从右下角添加按钮处长出：锚点设在按钮位置，scale 0.06 → 1，临界阻尼收尾。
-    // 减弱动态时只做短促淡入，不做缩放。
+    // 从下到上滑入：面板自屏幕底部整块上推到位，临界阻尼收尾。
+    // 减弱动态时只做短促淡入，不做位移。
     val density = LocalDensity.current
     val reduceMotion = LocalReduceMotion.current
     val configuration = LocalConfiguration.current
@@ -336,7 +353,7 @@ fun AddTodoDialog(
         animationSpec = if (reduceMotion) tween(200) else spring(dampingRatio = 1f, stiffness = 320f),
         label = "sheet-enter"
     )
-    val sheetScale = if (reduceMotion) 1f else 0.06f + 0.94f * enter
+    val sheetSlideFraction = if (reduceMotion) 0f else 1f - enter
 
     // 两档 detent：初始半屏，上滑展开全屏；拖拽 1:1 跟手，松手按「位置 + 惯性投影」就近吸附。
     // 统一用一个高度比例作为唯一真值，吸附动画逐帧写回，可被下一次拖拽打断。
@@ -437,13 +454,19 @@ fun AddTodoDialog(
                     .fillMaxWidth()
                     .fillMaxHeight(sheetFraction)
                     .graphicsLayer {
-                        // 锚点对准右下角添加按钮的中心：面板从这里伸展出来
-                        transformOrigin = TransformOrigin(0.92f, 0.94f)
-                        scaleX = sheetScale
-                        scaleY = sheetScale
+                        // 从下到上：初始整块位于屏幕下沿之外，随进度向上滑入到位
+                        translationY = size.height * sheetSlideFraction
                         alpha = enter
                     }
-                    .background(colors.sheetBackground, RoundedCornerShape(topStart = radius + 10.dp, topEnd = radius + 10.dp))
+                    .background(
+                        colors.sheetBackground,
+                        NexioCornerShape(
+                            topStart = radius + 10.dp,
+                            topEnd = radius + 10.dp,
+                            bottomEnd = 0.dp,
+                            bottomStart = 0.dp
+                        )
+                    )
                     .nestedScroll(nestedScroll)
             ) {
                 Column(modifier = Modifier.fillMaxSize()) {
@@ -517,73 +540,74 @@ fun AddTodoDialog(
                             initial == null -> "新建事项"
                             else -> "编辑事项"
                         },
-                        style = MaterialTheme.typography.titleMedium,
+                        style = MaterialTheme.typography.titleLarge,
                         color = colors.textPrimary
                     )
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(10.dp))
                     // 切换控件独占一行：右上角是常驻确认按钮，放同一行会被压住
                     ModeSwitch(mode = mode, onSelect = { mode = it })
                     Spacer(Modifier.height(10.dp))
 
-                    TransparentInput(
+                    NexioTextField(
                         value = title,
                         onValueChange = { title = it },
                         placeholder = if (mode == MODE_NOTE) "标题（可留空）" else "要做什么?",
+                        modifier = Modifier.fillMaxWidth(),
                         textStyle = TextStyle(
-                            fontSize = 28.sp,
+                            fontSize = 22.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = colors.textPrimary
-                        )
+                        ),
+                        cornerRadius = 20.dp
                     )
-                    Spacer(Modifier.height(4.dp))
-                    TransparentInput(
+                    Spacer(Modifier.height(10.dp))
+                    NexioTextField(
                         value = note,
                         onValueChange = { note = it },
                         placeholder = if (mode == MODE_NOTE) "写点什么…" else "补充一点备注（可选）",
-                        textStyle = TextStyle(fontSize = 14.sp, color = colors.textSecondary),
+                        modifier = Modifier.fillMaxWidth(),
+                        textStyle = TextStyle(fontSize = 14.sp, color = colors.textPrimary),
                         singleLine = mode != MODE_NOTE,
-                        minLines = if (mode == MODE_NOTE) 6 else 1
+                        minLines = if (mode == MODE_NOTE) 6 else 1,
+                        cornerRadius = 20.dp
                     )
 
-                    if (mode == MODE_TODO) {
+                    AnimatedVisibility(
+                        visible = mode == MODE_TODO,
+                        enter = fadeIn(tween(200)) + expandVertically(tween(240)),
+                        exit = fadeOut(tween(120)) + shrinkVertically(tween(160))
+                    ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
                     Spacer(Modifier.height(22.dp))
                     SectionLabel("事项分级")
-                    Row(modifier = Modifier.fillMaxWidth()) {
-                        PRIORITIES.forEach { (value, label) ->
-                            val selected = priority == value
-                            val dot = when (value) {
-                                0 -> colors.priorityHigh
-                                1 -> colors.priorityMedium
-                                else -> colors.priorityLow
-                            }
-                            Row(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .padding(horizontal = 3.dp)
-                                    .height(42.dp)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(if (selected) colors.accentSoft else Color.Transparent)
-                                    .clickable { priority = value },
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.Center
-                            ) {
-                                Box(Modifier.size(8.dp).clip(CircleShape).background(dot))
-                                Spacer(Modifier.width(6.dp))
-                                Text(
-                                    label,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = if (selected) colors.textPrimary else colors.textSecondary,
-                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
-                                )
-                            }
-                        }
-                    }
+                    NexioSegmentedControl(
+                        options = PRIORITIES.map { (value, label) ->
+                            NexioSegment(
+                                label = label,
+                                dotColor = when (value) {
+                                    0 -> colors.priorityHigh
+                                    1 -> colors.priorityMedium
+                                    else -> colors.priorityLow
+                                }
+                            )
+                        },
+                        selectedIndex = PRIORITIES.indexOfFirst { it.first == priority }.coerceAtLeast(0),
+                        onSelect = { priority = PRIORITIES[it].first },
+                        modifier = Modifier.fillMaxWidth(),
+                        height = 44.dp,
+                        cornerRadius = 15.dp
+                    )
 
                     Spacer(Modifier.height(20.dp))
                     SectionLabel("任务类型")
                     KindSelector(selected = kind, onSelect = { switchKind(it) })
 
-                    if (kind == Todo.KIND_TASK) {
+                    AnimatedVisibility(
+                        visible = kind == Todo.KIND_TASK,
+                        enter = fadeIn(tween(200)) + expandVertically(tween(240)),
+                        exit = fadeOut(tween(120)) + shrinkVertically(tween(160))
+                    ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
                     Spacer(Modifier.height(20.dp))
                     SectionLabel("时间与提醒")
                     Row(modifier = Modifier.fillMaxWidth()) {
@@ -626,26 +650,19 @@ fun AddTodoDialog(
                     if (timeSelection.primaryTime > 0L) {
                         Spacer(Modifier.height(18.dp))
                         SectionLabel("提醒方式")
-                        Row(
+                        NexioSegmentedControl(
+                            options = listOf(
+                                NexioSegment("通知", icon = Icons.Rounded.Notifications),
+                                NexioSegment("系统闹钟", icon = Icons.Rounded.Alarm)
+                            ),
+                            selectedIndex = if (alarmStyle == Todo.ALARM_CLOCK) 1 else 0,
+                            onSelect = { alarmStyle = if (it == 1) Todo.ALARM_CLOCK else Todo.ALARM_NOTIFICATION },
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            ReminderModeChip(
-                                label = "通知",
-                                icon = Icons.Rounded.Notifications,
-                                selected = alarmStyle != Todo.ALARM_CLOCK,
-                                enabled = timeSelection.reminderMinutes >= 0,
-                                modifier = Modifier.weight(1f)
-                            ) { alarmStyle = Todo.ALARM_NOTIFICATION }
-                            ReminderModeChip(
-                                label = "系统闹钟",
-                                icon = Icons.Rounded.Alarm,
-                                selected = alarmStyle == Todo.ALARM_CLOCK,
-                                enabled = timeSelection.reminderMinutes >= 0,
-                                modifier = Modifier.weight(1f)
-                            ) { alarmStyle = Todo.ALARM_CLOCK }
-                        }
-                        Spacer(Modifier.height(8.dp))
+                            height = 44.dp,
+                            cornerRadius = 15.dp,
+                            enabled = timeSelection.reminderMinutes >= 0
+                        )
+                        Spacer(Modifier.height(10.dp))
                         val warning = alarmStyle == Todo.ALARM_CLOCK &&
                             !exactAlarmReady &&
                             timeSelection.reminderMinutes >= 0
@@ -667,32 +684,23 @@ fun AddTodoDialog(
 
                     Spacer(Modifier.height(20.dp))
                     SectionLabel("重复")
-                    Row(modifier = Modifier.fillMaxWidth()) {
-                        REPEATS.forEach { (key, label) ->
-                            val selected = timeSelection.repeatRule == key
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .padding(horizontal = 2.dp)
-                                    .height(40.dp)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(if (selected) colors.accent else colors.miCardAlt)
-                                    .clickable {
-                                        timeSelection = timeSelection.copy(repeatRule = key)
-                                    },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    label,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = if (selected) Color.White else colors.textSecondary,
-                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
-                                )
-                            }
-                        }
+                    NexioSegmentedControl(
+                        options = REPEATS.map { NexioSegment(it.second) },
+                        selectedIndex = REPEATS.indexOfFirst { it.first == timeSelection.repeatRule },
+                        onSelect = { timeSelection = timeSelection.copy(repeatRule = REPEATS[it].first) },
+                        modifier = Modifier.fillMaxWidth(),
+                        height = 42.dp,
+                        cornerRadius = 14.dp,
+                        textStyle = MaterialTheme.typography.labelMedium
+                    )
                     }
-
-                    } else if (kind == Todo.KIND_LONGTERM) {
+                    }
+                    AnimatedVisibility(
+                        visible = kind == Todo.KIND_LONGTERM,
+                        enter = fadeIn(tween(200)) + expandVertically(tween(240)),
+                        exit = fadeOut(tween(120)) + shrinkVertically(tween(160))
+                    ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
                         Spacer(Modifier.height(20.dp))
                         SectionLabel("任务周期")
                         Row(modifier = Modifier.fillMaxWidth()) {
@@ -757,34 +765,31 @@ fun AddTodoDialog(
                             color = colors.textTertiary
                         )
                         Spacer(Modifier.height(8.dp))
-                        Row(
+                        NexioSegmentedControl(
+                            options = SPAN_PRESETS.map { NexioSegment(it.first) },
+                            selectedIndex = SPAN_PRESETS.indexOfFirst { (_, offset) ->
+                                spanEnd == addDays(
+                                    spanStart.coerceAtLeast(startOfDay(System.currentTimeMillis())),
+                                    offset
+                                )
+                            },
+                            onSelect = { index ->
+                                val offset = SPAN_PRESETS[index].second
+                                if (spanStart <= 0L) spanStart = startOfDay(System.currentTimeMillis())
+                                spanEnd = addDays(spanStart, offset)
+                            },
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            SPAN_PRESETS.forEach { (label, offset) ->
-                                val target = addDays(spanStart.coerceAtLeast(startOfDay(System.currentTimeMillis())), offset)
-                                val selected = spanEnd == target
-                                Box(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .height(38.dp)
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(if (selected) colors.accent else colors.miCardAlt)
-                                        .clickable {
-                                            if (spanStart <= 0L) spanStart = startOfDay(System.currentTimeMillis())
-                                            spanEnd = addDays(spanStart, offset)
-                                        },
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        label,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = if (selected) Color.White else colors.textSecondary
-                                    )
-                                }
-                            }
-                        }
-                    } else {
+                            height = 40.dp,
+                            cornerRadius = 13.dp
+                        )
+                    }
+                    }
+                    AnimatedVisibility(
+                        visible = kind == Todo.KIND_HABIT,
+                        enter = fadeIn(tween(200)) + expandVertically(tween(240)),
+                        exit = fadeOut(tween(120)) + shrinkVertically(tween(160))
+                    ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
                         Spacer(Modifier.height(20.dp))
                         SectionLabel("打卡设置")
                         Row(modifier = Modifier.fillMaxWidth()) {
@@ -846,13 +851,22 @@ fun AddTodoDialog(
 
                         Spacer(Modifier.height(14.dp))
                         // 每日提醒：一行状态 + 一排常用时间，点时间文本可精确到分钟
+                        val remindInteraction = remember { MutableInteractionSource() }
+                        val remindScale = rememberNexioPressScale(remindInteraction, 0.97f)
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(46.dp)
-                                .clip(RoundedCornerShape(16.dp))
+                                .height(48.dp)
+                                .graphicsLayer {
+                                    scaleX = remindScale
+                                    scaleY = remindScale
+                                }
+                                .clip(rememberNexioShape(16.dp))
                                 .background(colors.accentSoft)
-                                .clickable { showHabitTime = true }
+                                .clickable(
+                                    interactionSource = remindInteraction,
+                                    indication = LocalIndication.current
+                                ) { showHabitTime = true }
                                 .padding(horizontal = 14.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -894,30 +908,15 @@ fun AddTodoDialog(
                         }
 
                         Spacer(Modifier.height(8.dp))
-                        Row(
+                        NexioSegmentedControl(
+                            options = REMIND_PRESETS.map { NexioSegment(it.first) },
+                            selectedIndex = REMIND_PRESETS.indexOfFirst { it.second == habitRemind },
+                            onSelect = { habitRemind = REMIND_PRESETS[it].second },
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            REMIND_PRESETS.forEach { (label, minute) ->
-                                val active = habitRemind == minute
-                                Box(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .height(36.dp)
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(if (active) colors.accent else colors.miCardAlt)
-                                        .clickable { habitRemind = minute },
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        label,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = if (active) Color.White else colors.textSecondary,
-                                        maxLines = 1
-                                    )
-                                }
-                            }
-                        }
+                            height = 38.dp,
+                            cornerRadius = 13.dp,
+                            textStyle = MaterialTheme.typography.labelMedium
+                        )
                         Spacer(Modifier.height(8.dp))
                         Text(
                             text = if (habitRemind >= 0) {
@@ -929,7 +928,8 @@ fun AddTodoDialog(
                             color = colors.textSecondary
                         )
                     }
-
+                    }
+                    }
                     } // 事项专属区块结束（分级 / 任务类型 / 时间与提醒）
 
                     Spacer(Modifier.height(20.dp))
@@ -948,20 +948,15 @@ fun AddTodoDialog(
                                 }
                             )
                         }
-                        Box(
-                            modifier = Modifier
-                                .height(40.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .clickable { showCustomTag = true }
-                                .padding(horizontal = 14.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Rounded.Add, contentDescription = null, tint = colors.accent, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(4.dp))
-                                Text("自定义标签", style = MaterialTheme.typography.bodyMedium, color = colors.accent)
-                            }
-                        }
+                        NexioChip(
+                            text = "自定义标签",
+                            selected = false,
+                            onClick = { showCustomTag = true },
+                            leadingIcon = Icons.Rounded.Add,
+                            height = 40.dp,
+                            cornerRadius = 12.dp,
+                            unselectedContentColor = colors.accent
+                        )
                     }
 
                     Spacer(Modifier.height(22.dp))
@@ -984,31 +979,18 @@ fun AddTodoDialog(
 
                 // 确认按钮：固定在面板右上角，属于顶层浮层，不随内容滚动，
                 // 也不会被手势导航条/键盘裁切。
-                Row(
+                NexioButton(
+                    text = if (initial == null) "创建" else "保存",
+                    icon = Icons.Rounded.Check,
+                    onClick = { submit() },
+                    enabled = canSubmit,
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .padding(end = 18.dp, top = 8.dp)
-                        .height(36.dp)
-                        .clip(RoundedCornerShape(18.dp))
-                        .background(if (canSubmit) colors.accent else colors.accentSoft)
-                        .clickable(enabled = canSubmit) { submit() }
-                        .padding(horizontal = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Check,
-                        contentDescription = null,
-                        tint = if (canSubmit) Color.White else colors.textTertiary,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(Modifier.width(5.dp))
-                    Text(
-                        text = if (initial == null) "创建" else "保存",
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (canSubmit) Color.White else colors.textTertiary
-                    )
-                }
+                        .padding(end = 18.dp, top = 8.dp),
+                    cornerRadius = 19.dp,
+                    height = 38.dp,
+                    contentHorizontalPadding = 14.dp
+                )
             }
             }
         }
@@ -1100,30 +1082,26 @@ fun AddTodoDialog(
 
     if (showCustomTag) {
         Dialog(onDismissRequest = { showCustomTag = false }) {
-            Surface(
-                shape = RoundedCornerShape(LocalCornerRadius.current + 6.dp),
-                color = colors.sheetBackground
-            ) {
-                Column(modifier = Modifier.padding(20.dp)) {
-                    Text("自定义标签", style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
-                    Spacer(Modifier.height(12.dp))
-                    BasicTextField(
-                        value = customTagInput,
-                        onValueChange = { customTagInput = it },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(colors.accentSoft, RoundedCornerShape(12.dp))
-                            .padding(14.dp),
-                        textStyle = TextStyle(color = colors.textPrimary, fontSize = 15.sp),
-                        cursorBrush = SolidColor(colors.accent),
-                        singleLine = true
-                    )
-                    Spacer(Modifier.height(16.dp))
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                        TextButton(onClick = { showCustomTag = false }) {
-                            Text("取消", color = colors.textSecondary)
-                        }
-                        Button(onClick = {
+            NexioDialogCard(modifier = Modifier.fillMaxWidth()) {
+                Text("自定义标签", style = MaterialTheme.typography.titleLarge, color = colors.textPrimary)
+                Spacer(Modifier.height(14.dp))
+                NexioTextField(
+                    value = customTagInput,
+                    onValueChange = { customTagInput = it },
+                    placeholder = "输入标签名",
+                    modifier = Modifier.fillMaxWidth(),
+                    textStyle = TextStyle(color = colors.textPrimary, fontSize = 15.sp),
+                    cornerRadius = 16.dp
+                )
+                Spacer(Modifier.height(18.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)
+                ) {
+                    NexioTextButton(text = "取消", onClick = { showCustomTag = false }, color = colors.textSecondary)
+                    NexioButton(
+                        text = "添加",
+                        onClick = {
                             val tag = customTagInput.trim()
                             if (tag.isNotBlank()) {
                                 onAddCustomTag(tag)
@@ -1131,8 +1109,10 @@ fun AddTodoDialog(
                                 customTagInput = ""
                                 showCustomTag = false
                             }
-                        }) { Text("添加") }
-                    }
+                        },
+                        height = 40.dp,
+                        cornerRadius = 14.dp
+                    )
                 }
             }
         }
@@ -1145,64 +1125,27 @@ fun AddTodoDialog(
  */
 @Composable
 private fun KindSelector(selected: String, onSelect: (String) -> Unit) {
-    val colors = LocalShuangxuColors.current
-    val radius = LocalCornerRadius.current
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(colors.miCardAlt)
-            .padding(4.dp)
-    ) {
-        KINDS.forEach { (key, label, icon) ->
-            val active = selected == key
-            Row(
-                modifier = Modifier
-                    .weight(1f)
-                    .height(40.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(if (active) colors.accent else Color.Transparent)
-                    .clickable { onSelect(key) },
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Center
-            ) {
-                Icon(
-                    icon,
-                    contentDescription = null,
-                    tint = if (active) Color.White else colors.accent,
-                    modifier = Modifier.size(16.dp)
-                )
-                Spacer(Modifier.width(5.dp))
-                Text(
-                    label,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = if (active) Color.White else colors.accent,
-                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal
-                )
-            }
-        }
-    }
+    NexioSegmentedControl(
+        options = KINDS.map { NexioSegment(label = it.second, icon = it.third) },
+        selectedIndex = KINDS.indexOfFirst { it.first == selected },
+        onSelect = { onSelect(KINDS[it].first) },
+        modifier = Modifier.fillMaxWidth(),
+        height = 44.dp,
+        cornerRadius = 15.dp
+    )
 }
 
 /** 细进度条：长期任务走到哪一步 */
 @Composable
 private fun SpanProgressBar(progress: Float, height: androidx.compose.ui.unit.Dp = 5.dp) {
     val colors = LocalShuangxuColors.current
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(height)
-            .clip(RoundedCornerShape(height / 2))
-            .background(colors.accent.copy(alpha = 0.18f))
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth(progress.coerceIn(0f, 1f))
-                .fillMaxHeight()
-                .clip(RoundedCornerShape(height / 2))
-                .background(colors.accent)
-        )
-    }
+    NexioProgressBar(
+        progress = progress,
+        modifier = Modifier.fillMaxWidth(),
+        height = height.coerceAtLeast(6.dp),
+        color = colors.accent,
+        trackColor = colors.accent.copy(alpha = 0.18f)
+    )
 }
 
 /** 当天第几分钟 → 20:00 */
@@ -1248,12 +1191,12 @@ private fun previewSpanProgress(start: Long, end: Long): Float {
 
 @Composable
 private fun SectionLabel(text: String) {
-    val colors = LocalShuangxuColors.current
     Text(
         text = text,
-        style = MaterialTheme.typography.titleMedium,
-        color = colors.textPrimary,
-        fontWeight = FontWeight.Medium
+        style = MaterialTheme.typography.labelLarge,
+        color = Color(0xFF8F9CAE),
+        fontWeight = FontWeight.Medium,
+        modifier = Modifier.padding(start = 4.dp)
     )
     Spacer(Modifier.height(10.dp))
 }
@@ -1291,42 +1234,15 @@ private fun TransparentInput(
 /** 「事项 / 笔记」形态切换：写待办还是写笔记，共用同一块面板 */
 @Composable
 private fun ModeSwitch(mode: String, onSelect: (String) -> Unit) {
-    val colors = LocalShuangxuColors.current
-    Row(
-        modifier = Modifier
-            .height(32.dp)
-            .clip(RoundedCornerShape(14.dp))
-            .background(colors.miCardAlt)
-            .padding(2.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        MODES.forEach { (value, label, icon) ->
-            val selected = mode == value
-            Row(
-                modifier = Modifier
-                    .height(28.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(if (selected) colors.accent else Color.Transparent)
-                    .clickable { onSelect(value) }
-                    .padding(horizontal = 12.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = if (selected) Color.White else colors.textSecondary,
-                    modifier = Modifier.size(14.dp)
-                )
-                Spacer(Modifier.width(5.dp))
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = if (selected) Color.White else colors.textSecondary,
-                    fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal
-                )
-            }
-        }
-    }
+    NexioSegmentedControl(
+        options = MODES.map { NexioSegment(label = it.second, icon = it.third) },
+        selectedIndex = MODES.indexOfFirst { it.first == mode },
+        onSelect = { onSelect(MODES[it].first) },
+        modifier = Modifier.width(156.dp),
+        height = 36.dp,
+        cornerRadius = 18.dp,
+        textStyle = MaterialTheme.typography.labelLarge
+    )
 }
 
 @Composable
@@ -1336,22 +1252,16 @@ private fun PillButton(
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
-    val colors = LocalShuangxuColors.current
-    val radius = LocalCornerRadius.current
-    Row(
-        modifier = modifier
-            .height(46.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .background(colors.miCardAlt)
-            .clickable { onClick() }
-            .padding(horizontal = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Center
-    ) {
-        Icon(icon, contentDescription = null, tint = colors.accent, modifier = Modifier.size(18.dp))
-        Spacer(Modifier.width(7.dp))
-        Text(text, style = MaterialTheme.typography.bodyMedium, color = colors.textPrimary, maxLines = 1)
-    }
+    NexioButton(
+        text = text,
+        icon = icon,
+        onClick = onClick,
+        modifier = modifier,
+        primary = false,
+        height = 48.dp,
+        cornerRadius = 16.dp,
+        contentHorizontalPadding = 12.dp
+    )
 }
 
 /**
@@ -1406,21 +1316,11 @@ private fun ReminderModeChip(
 
 @Composable
 private fun SelectionChip(text: String, selected: Boolean, onClick: () -> Unit) {
-    val colors = LocalShuangxuColors.current
-    val radius = LocalCornerRadius.current
-    Box(
-        modifier = Modifier
-            .height(40.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(if (selected) colors.accent else colors.miCardAlt)
-            .clickable { onClick() }
-            .padding(horizontal = 16.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            text,
-            style = MaterialTheme.typography.bodyMedium,
-            color = if (selected) Color.White else colors.textPrimary
-        )
-    }
+    NexioChip(
+        text = text,
+        selected = selected,
+        onClick = onClick,
+        height = 40.dp,
+        cornerRadius = 12.dp
+    )
 }

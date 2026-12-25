@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -58,16 +59,20 @@ fun WideNavRail(
     val haptic = LocalHapticFeedback.current
     val nav = rememberSystemNav()
 
-    Column(
+    Box(
         modifier = modifier
             .fillMaxHeight()
             .width(96.dp)
             .padding(start = 10.dp, top = 6.dp, bottom = nav.bottomSpace)
-            .softGlass(shape = RoundedCornerShape(20.dp), tier = GlassTier.Regular)
-            .padding(vertical = 12.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(2.dp)
     ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .softGlass(shape = RoundedCornerShape(20.dp), tier = GlassTier.Regular)
+                .padding(vertical = 12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
         order.forEach { page ->
             key(page) {
                 val (icon, label) = pageMeta(page)
@@ -157,5 +162,6 @@ fun WideNavRail(
             )
         }
         Spacer(Modifier.height(4.dp))
+        }
     }
 }

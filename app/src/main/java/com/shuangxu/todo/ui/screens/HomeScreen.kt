@@ -90,20 +90,19 @@ import com.shuangxu.todo.data.Note
 import com.shuangxu.todo.data.Pages
 import com.shuangxu.todo.viewmodel.UpdateViewModel
 import com.shuangxu.todo.data.Todo
+import com.haooz.softglass.backdrop.GlassBackdrop
+import com.shuangxu.todo.ui.components.AppleGlassSurface
 import com.shuangxu.todo.ui.components.DraggableNavBar
 import com.shuangxu.todo.ui.components.SoftGlassTopChrome
-import com.shuangxu.todo.ui.components.GlassTier
 import com.shuangxu.todo.ui.components.TodoActionMenu
 import com.shuangxu.todo.ui.components.UpdatePromptDialog
 import com.shuangxu.todo.ui.components.WideNavRail
-import com.shuangxu.todo.ui.components.backdropSource
-import com.shuangxu.todo.ui.components.rememberBackdropState
-import com.shuangxu.todo.ui.components.softGlass
+import com.shuangxu.todo.ui.glass.glassBackdropSource
+import com.shuangxu.todo.ui.glass.rememberGlassBackdrop
 import com.shuangxu.todo.ui.theme.LocalReduceMotion
 import com.shuangxu.todo.ui.theme.LocalShuangxuColors
 import com.shuangxu.todo.ui.theme.NexioMotion
 import com.shuangxu.todo.ui.theme.ShuangxuColors
-import com.shuangxu.todo.ui.theme.animateNexioColor
 import com.shuangxu.todo.ui.theme.rememberNexioPressScale
 import com.shuangxu.todo.ui.util.LocalFloatingNavBar
 import com.shuangxu.todo.ui.util.rememberListBottomInset
@@ -357,8 +356,8 @@ fun HomeScreen(vm: MainViewModel, addRequests: Int = 0) {
         showAdd = true
     }
 
-    // 柔光玻璃的背景采样源：顶栏与底部导航胶囊都实时模糊这层记录下来的内容
-    val backdrop = rememberBackdropState()
+    // 柔光玻璃的背景采样源（SoftGlass LayerBackdrop）：顶栏、底栏、长按浮窗都实时采样这层内容
+    val backdrop = rememberGlassBackdrop()
 
     // 顶栏浮层高度（含状态栏，不含今日页排序行）：各内容页的顶部留白；
     // 首帧先用估算值（状态栏 + 标题区），实测后校正，避免出现一帧跳动
@@ -433,7 +432,7 @@ fun HomeScreen(vm: MainViewModel, addRequests: Int = 0) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .backdropSource(backdrop)
+                        .glassBackdropSource(backdrop)
                         .background(colors.background)
                 ) {
                 HorizontalPager(
@@ -527,7 +526,7 @@ fun HomeScreen(vm: MainViewModel, addRequests: Int = 0) {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .backdropSource(backdrop)
+                            .glassBackdropSource(backdrop)
                             .background(colors.background)
                     ) {
                     NoteScreen(
@@ -571,7 +570,8 @@ fun HomeScreen(vm: MainViewModel, addRequests: Int = 0) {
                                 else "已完成 $progressDone/${progressTodos.size}",
                                 notesMode = notesMode,
                                 onToggleMode = { notesMode = !notesMode },
-                                onSettings = { openSettings() }
+                                onSettings = { openSettings() },
+                                backdrop = backdrop
                             )
 
                             // 自动检查到新版时的一行提示；点开是弹窗，点「稍后」就不再出现，直到下次手动检查
@@ -599,7 +599,8 @@ fun HomeScreen(vm: MainViewModel, addRequests: Int = 0) {
                                 CenteredContent(wide) {
                                     TodaySortBar(
                                         mode = todaySort,
-                                        onSelect = { vm.setTodaySortMode(it) }
+                                        onSelect = { vm.setTodaySortMode(it) },
+                                        backdrop = backdrop
                                     )
                                 }
                             }
@@ -790,7 +791,9 @@ fun HomeScreen(vm: MainViewModel, addRequests: Int = 0) {
                     vm.delete(todo.id)
                     menuTodo = null
                 },
-                onDismiss = { menuTodo = null }
+                onDismiss = { menuTodo = null },
+                // 长按浮窗的柔光玻璃底：复用首页列表的实时内容采样源，把浮窗背后的卡片模糊铺进来
+                backdrop = backdrop
             )
         }
 
@@ -910,7 +913,7 @@ private fun SceneSwitcher(
  * 常驻一行会白白吃掉第一屏的纵向空间，缩成右上角一个词就够了。
  */
 @Composable
-private fun TodaySortBar(mode: Int, onSelect: (Int) -> Unit) {
+private fun TodaySortBar(mode: Int, onSelect: (Int) -> Unit, backdrop: GlassBackdrop? = null) {
     val colors = LocalShuangxuColors.current
     var expanded by remember { mutableStateOf(false) }
     val current = SORT_MODES.firstOrNull { it.first == mode } ?: SORT_MODES[0]
@@ -931,31 +934,42 @@ private fun TodaySortBar(mode: Int, onSelect: (Int) -> Unit) {
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box {
-            Row(
+            // 排序胶囊：与顶栏按钮同一套 SoftGlass 柔光玻璃（采样列表内容）
+            AppleGlassSurface(
                 modifier = Modifier
                     .graphicsLayer {
                         scaleX = sortScale
                         scaleY = sortScale
                     }
-                    .softGlass(shape = RoundedCornerShape(999.dp), tier = GlassTier.Thin)
-                    .clickable(interactionSource = sortInteraction, indication = null) { expanded = true }
-                    .padding(horizontal = 12.dp, vertical = 5.dp),
-                verticalAlignment = Alignment.CenterVertically
+                    .clickable(interactionSource = sortInteraction, indication = null) { expanded = true },
+                radius = 14.dp,
+                capsule = true,
+                glowEnabled = true,
+                backdrop = backdrop,
+                blurRadius = 6.dp,
+                shaderKey = "shuangxu_top_sort_pill",
+                tone = com.haooz.softglass.glass.BrightTone,
+                fill = com.haooz.softglass.glass.ThemeFill,
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.SwapVert,
-                    contentDescription = null,
-                    tint = colors.textSecondary,
-                    modifier = Modifier
-                        .size(15.dp)
-                        .graphicsLayer { rotationZ = iconTurn }
-                )
-                Spacer(Modifier.width(4.dp))
-                Text(
-                    text = current.second,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = colors.textSecondary
-                )
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.SwapVert,
+                        contentDescription = null,
+                        tint = colors.textSecondary,
+                        modifier = Modifier
+                            .size(15.dp)
+                            .graphicsLayer { rotationZ = iconTurn }
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        text = current.second,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = colors.textSecondary
+                    )
+                }
             }
 
             DropdownMenu(
@@ -1009,7 +1023,8 @@ private fun HomeTopBar(
     progress: String,
     notesMode: Boolean,
     onToggleMode: () -> Unit,
-    onSettings: () -> Unit
+    onSettings: () -> Unit,
+    backdrop: GlassBackdrop? = null
 ) {
     val colors = LocalShuangxuColors.current
     // 顶部通栏：小米风格无边框，直接与纯色底面融合，不铺表面、不描边
@@ -1027,25 +1042,24 @@ private fun HomeTopBar(
         Text(progress, style = MaterialTheme.typography.labelMedium, color = colors.textSecondary)
         Spacer(Modifier.width(12.dp))
         val gearInteraction = remember { MutableInteractionSource() }
-        val gearPressed by gearInteraction.collectIsPressedAsState()
-        val gearScale = rememberNexioPressScale(gearInteraction, pressedScale = 0.9f)
-        val gearBg by animateNexioColor(
-            targetValue = if (gearPressed) colors.miCardAlt else colors.controlOn,
-            durationMillis = 140
-        )
-        Box(
+        // 设置齿轮：与顶栏排序胶囊同一套 SoftGlass 柔光玻璃，圆形连续胶囊
+        AppleGlassSurface(
             modifier = Modifier
-                .graphicsLayer {
-                    scaleX = gearScale
-                    scaleY = gearScale
-                }
                 .size(40.dp)
-                .clip(CircleShape)
-                .background(gearBg)
                 .clickable(interactionSource = gearInteraction, indication = null) { onSettings() },
-            contentAlignment = Alignment.Center
+            radius = 20.dp,
+            capsule = true,
+            glowEnabled = true,
+            interactionSource = gearInteraction,
+            backdrop = backdrop,
+            blurRadius = 6.dp,
+            shaderKey = "shuangxu_top_settings_gear",
+            tone = com.haooz.softglass.glass.BrightTone,
+            fill = com.haooz.softglass.glass.ThemeFill
         ) {
-            Icon(Icons.Rounded.Settings, contentDescription = "设置", tint = colors.textPrimary, modifier = Modifier.size(20.dp))
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Icon(Icons.Rounded.Settings, contentDescription = "设置", tint = colors.textPrimary, modifier = Modifier.size(20.dp))
+            }
         }
     }
 }

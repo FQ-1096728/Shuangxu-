@@ -82,6 +82,8 @@ import android.os.Build
 import com.shuangxu.todo.ui.components.AppleGlassSurface
 import com.shuangxu.todo.ui.components.MiCard
 import com.shuangxu.todo.ui.components.nexioSliderColors
+import com.shuangxu.todo.ui.nexioui.NexioSegment
+import com.shuangxu.todo.ui.nexioui.NexioSegmentedControl
 import com.shuangxu.todo.BuildConfig
 import com.shuangxu.todo.reminder.HabitNotification
 import com.shuangxu.todo.reminder.HabitReminderScheduler
@@ -252,49 +254,16 @@ fun SettingsScreen(
                         shrinkTowards = Alignment.Top
                     ) + fadeOut(animationSpec = tween(120))
                 ) {
-                    Row(
+                    NexioSegmentedControl(
+                        options = THEME_LABELS.map { NexioSegment(it) },
+                        selectedIndex = prefs.themeMode.coerceIn(0, THEME_LABELS.lastIndex),
+                        onSelect = { vm.setThemeMode(it) },
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp, vertical = 4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        THEME_LABELS.forEachIndexed { index, label ->
-                            val selected = prefs.themeMode == index
-                            val pillInteraction = remember { MutableInteractionSource() }
-                            val pillScale = rememberNexioPressScale(pillInteraction, pressedScale = 0.95f)
-                            val pillBg by animateNexioColor(
-                                targetValue = if (selected) colors.accent else colors.miCardAlt,
-                                durationMillis = 200
-                            )
-                            val pillText by animateNexioColor(
-                                targetValue = if (selected) Color.White else colors.miTextSecondary,
-                                durationMillis = 200
-                            )
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(38.dp)
-                                    .graphicsLayer {
-                                        scaleX = pillScale
-                                        scaleY = pillScale
-                                    }
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(pillBg)
-                                    .clickable(
-                                        interactionSource = pillInteraction,
-                                        indication = null
-                                    ) { vm.setThemeMode(index) },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    label,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = pillText,
-                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
-                                )
-                            }
-                        }
-                    }
+                        height = 40.dp,
+                        cornerRadius = 14.dp
+                    )
                 }
                 MiSettingRow(
                     icon = Icons.Rounded.Widgets,

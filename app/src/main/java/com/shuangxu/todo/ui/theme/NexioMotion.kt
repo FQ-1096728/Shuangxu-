@@ -2,6 +2,7 @@ package com.shuangxu.todo.ui.theme
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.SpringSpec
 import androidx.compose.animation.core.TweenSpec
@@ -54,6 +55,18 @@ object NexioMotion {
     val tweenFast: TweenSpec<Float> = tween(durationMillis = 140, easing = FastOutSlowInEasing)
     val tweenMedium: TweenSpec<Float> = tween(durationMillis = 220, easing = FastOutSlowInEasing)
     val tweenSlow: TweenSpec<Float> = tween(durationMillis = 320, easing = FastOutSlowInEasing)
+}
+
+/**
+ * NexioUI OobeEasings 的常用几条缓出曲线（文档 15.3）。
+ * 用于入场 / 展开这类「从快到慢」的过渡，和弹簧搭配出 HyperOS 的节奏。
+ */
+object NexioEasing {
+    val CubicOut = CubicBezierEasing(0.215f, 0.61f, 0.355f, 1f)
+    val QuartOut = CubicBezierEasing(0.165f, 0.84f, 0.44f, 1f)
+    val FifthOut = CubicBezierEasing(0.23f, 1f, 0.32f, 1f)
+    val SineOut = CubicBezierEasing(0.39f, 0.575f, 0.565f, 1f)
+    val Overshoot = CubicBezierEasing(0.34f, 1.56f, 0.64f, 1f)
 }
 
 /**

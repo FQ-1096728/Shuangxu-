@@ -3,13 +3,13 @@ package com.shuangxu.todo.ui.components
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.shuangxu.todo.ui.nexioui.NexioCornerShape
 
 /**
  * 通用卡片容器。
@@ -30,7 +30,7 @@ fun MiCard(
         SoftGlassSurface(modifier = modifier, radius = radius, tier = tier, content = content)
         return
     }
-    val shape = RoundedCornerShape(radius)
+    val shape = NexioCornerShape(radius)
     Box(
         modifier = modifier
             .clip(shape)

@@ -3,8 +3,10 @@ package com.shuangxu.todo.ui.screens
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -65,9 +67,18 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.shuangxu.todo.ui.components.MiCard
 import com.shuangxu.todo.ui.components.NexioSwitch
+import com.shuangxu.todo.ui.nexioui.NexioButton
+import com.shuangxu.todo.ui.nexioui.NexioCornerShape
+import com.shuangxu.todo.ui.nexioui.NexioDialogCard
+import com.shuangxu.todo.ui.nexioui.NexioIconButton
+import com.shuangxu.todo.ui.nexioui.NexioSegment
+import com.shuangxu.todo.ui.nexioui.NexioSegmentedControl
+import com.shuangxu.todo.ui.nexioui.NexioTextButton
 import com.shuangxu.todo.ui.theme.LocalCornerRadius
 import com.shuangxu.todo.ui.theme.LocalReduceMotion
 import com.shuangxu.todo.ui.theme.LocalShuangxuColors
+import com.shuangxu.todo.ui.theme.animateNexioColor
+import com.shuangxu.todo.ui.theme.rememberNexioPressScale
 import com.shuangxu.todo.util.formatChineseTime
 import com.shuangxu.todo.util.formatDateFull
 import com.shuangxu.todo.util.formatDayLabel
@@ -189,7 +200,15 @@ fun TimePickerSheet(
                         alpha = enter
                         translationY = (1f - enter) * 56.dp.toPx()
                     }
-                    .background(colors.sheetBackground, RoundedCornerShape(topStart = radius + 8.dp, topEnd = radius + 8.dp))
+                    .background(
+                        colors.sheetBackground,
+                        NexioCornerShape(
+                            topStart = radius + 8.dp,
+                            topEnd = radius + 8.dp,
+                            bottomEnd = 0.dp,
+                            bottomStart = 0.dp
+                        )
+                    )
             ) {
                 // 头部：关闭 / 标签 / 完成
                 Row(
@@ -198,13 +217,35 @@ fun TimePickerSheet(
                         .padding(horizontal = 16.dp, vertical = 14.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    HeaderIcon(icon = Icons.Rounded.Close, description = "关闭", onClick = onDismiss)
-                    Row(modifier = Modifier.weight(1f), horizontalArrangement = Arrangement.Center) {
-                        TabLabel(text = "日期", selected = tab == 0, onClick = { tab = 0 })
-                        Spacer(Modifier.width(28.dp))
-                        TabLabel(text = "时间段", selected = tab == 1, onClick = { tab = 1 })
+                    NexioIconButton(
+                        icon = Icons.Rounded.Close,
+                        contentDescription = "关闭",
+                        onClick = onDismiss,
+                        size = 38.dp,
+                        iconSize = 20.dp,
+                        containerColor = colors.miCardAlt,
+                        contentColor = colors.textSecondary
+                    )
+                    Box(
+                        modifier = Modifier.weight(1f),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        NexioSegmentedControl(
+                            options = listOf(NexioSegment("日期"), NexioSegment("时间段")),
+                            selectedIndex = tab,
+                            onSelect = { tab = it },
+                            modifier = Modifier.width(188.dp),
+                            height = 36.dp,
+                            cornerRadius = 18.dp
+                        )
                     }
-                    HeaderIcon(icon = Icons.Rounded.Check, description = "完成", onClick = { onConfirm(buildResult()) })
+                    NexioButton(
+                        text = "完成",
+                        onClick = { onConfirm(buildResult()) },
+                        height = 38.dp,
+                        cornerRadius = 19.dp,
+                        contentHorizontalPadding = 14.dp
+                    )
                 }
 
                 Column(
@@ -449,19 +490,30 @@ private fun DateTab(
                     }.timeInMillis
                     val isSelected = dayMillis == selectedDay
                     val isToday = dayMillis == startOfDay(System.currentTimeMillis())
+                    val cellInteraction = remember { MutableInteractionSource() }
+                    val cellScale = rememberNexioPressScale(cellInteraction, 0.9f)
+                    val cellBg by animateNexioColor(if (isSelected) colors.accent else Color.Transparent, 180)
+                    val cellText by animateNexioColor(if (isSelected) Color.White else colors.textPrimary, 180)
                     Box(
                         modifier = Modifier
                             .weight(1f)
                             .height(44.dp)
                             .padding(2.dp)
+                            .graphicsLayer {
+                                scaleX = cellScale
+                                scaleY = cellScale
+                            }
                             .clip(CircleShape)
-                            .background(if (isSelected) colors.accent else Color.Transparent)
-                            .clickable { onSelectDay(dayMillis) },
+                            .background(cellBg)
+                            .clickable(
+                                interactionSource = cellInteraction,
+                                indication = LocalIndication.current
+                            ) { onSelectDay(dayMillis) },
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
                             text = day.toString(),
-                            color = if (isSelected) Color.White else colors.textPrimary,
+                            color = cellText,
                             fontSize = 14.sp,
                             fontWeight = if (isToday || isSelected) FontWeight.Bold else FontWeight.Normal
                         )
@@ -581,29 +633,27 @@ private fun RangeTab(
     if (!allDay) {
         Spacer(Modifier.height(12.dp))
         Row(modifier = Modifier.fillMaxWidth()) {
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .height(52.dp)
-                    .clip(RoundedCornerShape(radius))
-                    .background(colors.accentSoft)
-                    .clickable { onPickStart() },
-                contentAlignment = Alignment.Center
-            ) {
-                Text("开始 ${formatChineseTime(start)}", color = colors.accent, style = MaterialTheme.typography.bodyMedium)
-            }
+            com.shuangxu.todo.ui.nexioui.NexioChip(
+                text = "开始 ${formatChineseTime(start)}",
+                selected = false,
+                onClick = onPickStart,
+                modifier = Modifier.weight(1f),
+                height = 52.dp,
+                cornerRadius = 16.dp,
+                unselectedContainerColor = colors.accentSoft,
+                unselectedContentColor = colors.accent
+            )
             Spacer(Modifier.width(10.dp))
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .height(52.dp)
-                    .clip(RoundedCornerShape(radius))
-                    .background(colors.accentSoft)
-                    .clickable { onPickEnd() },
-                contentAlignment = Alignment.Center
-            ) {
-                Text("结束 ${formatChineseTime(end)}", color = colors.accent, style = MaterialTheme.typography.bodyMedium)
-            }
+            com.shuangxu.todo.ui.nexioui.NexioChip(
+                text = "结束 ${formatChineseTime(end)}",
+                selected = false,
+                onClick = onPickEnd,
+                modifier = Modifier.weight(1f),
+                height = 52.dp,
+                cornerRadius = 16.dp,
+                unselectedContainerColor = colors.accentSoft,
+                unselectedContentColor = colors.accent
+            )
         }
     }
     Spacer(Modifier.height(12.dp))
@@ -679,15 +729,16 @@ internal fun ClockPickerDialog(initial: Long, onDismiss: () -> Unit, onConfirm: 
         false
     )
     Dialog(onDismissRequest = onDismiss) {
-        Surface(
-            shape = RoundedCornerShape(LocalCornerRadius.current + 6.dp),
-            color = colors.sheetBackground
-        ) {
-            Column(modifier = Modifier.padding(16.dp)) {
-                TimePicker(state = state)
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    TextButton(onClick = onDismiss) { Text("取消", color = colors.textSecondary) }
-                    Button(onClick = {
+        NexioDialogCard(modifier = Modifier.fillMaxWidth(), padding = 16.dp) {
+            TimePicker(state = state)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)
+            ) {
+                NexioTextButton(text = "取消", onClick = onDismiss, color = colors.textSecondary)
+                NexioButton(
+                    text = "确定",
+                    onClick = {
                         val result = Calendar.getInstance().apply {
                             set(Calendar.HOUR_OF_DAY, state.hour)
                             set(Calendar.MINUTE, state.minute)
@@ -695,8 +746,10 @@ internal fun ClockPickerDialog(initial: Long, onDismiss: () -> Unit, onConfirm: 
                             set(Calendar.MILLISECOND, 0)
                         }.timeInMillis
                         onConfirm(result)
-                    }) { Text("确定") }
-                }
+                    },
+                    height = 40.dp,
+                    cornerRadius = 14.dp
+                )
             }
         }
     }
@@ -712,25 +765,35 @@ private fun <T> OptionDialog(
 ) {
     val colors = LocalShuangxuColors.current
     Dialog(onDismissRequest = onDismiss) {
-        Surface(
-            shape = RoundedCornerShape(LocalCornerRadius.current + 6.dp),
-            color = colors.sheetBackground
-        ) {
-            Column(modifier = Modifier.padding(12.dp)) {
-                Text(title, style = MaterialTheme.typography.titleMedium, color = colors.textPrimary, modifier = Modifier.padding(8.dp))
-                options.forEach { (label, value) ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(LocalCornerRadius.current.coerceAtMost(14.dp)))
-                            .clickable { onSelect(value) }
-                            .padding(horizontal = 12.dp, vertical = 11.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(label, style = MaterialTheme.typography.bodyLarge, color = colors.textPrimary, modifier = Modifier.weight(1f))
-                        if (value == current) {
-                            Icon(Icons.Rounded.Check, contentDescription = null, tint = colors.accent, modifier = Modifier.size(18.dp))
+        NexioDialogCard(modifier = Modifier.fillMaxWidth(), padding = 12.dp) {
+            Text(
+                title,
+                style = MaterialTheme.typography.titleLarge,
+                color = colors.textPrimary,
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp)
+            )
+            options.forEach { (label, value) ->
+                val optionInteraction = remember { MutableInteractionSource() }
+                val optionScale = rememberNexioPressScale(optionInteraction, 0.97f)
+                val active = value == current
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .graphicsLayer {
+                            scaleX = optionScale
+                            scaleY = optionScale
                         }
+                        .clip(com.shuangxu.todo.ui.nexioui.rememberNexioShape(14.dp))
+                        .clickable(
+                            interactionSource = optionInteraction,
+                            indication = LocalIndication.current
+                        ) { onSelect(value) }
+                        .padding(horizontal = 12.dp, vertical = 13.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(label, style = MaterialTheme.typography.bodyLarge, color = colors.textPrimary, modifier = Modifier.weight(1f))
+                    if (active) {
+                        Icon(Icons.Rounded.Check, contentDescription = null, tint = colors.accent, modifier = Modifier.size(18.dp))
                     }
                 }
             }

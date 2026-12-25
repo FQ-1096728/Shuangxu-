@@ -109,7 +109,7 @@ fun UpdatePromptDialog(
                     scaleY = s
                     alpha = enter
                 }
-                .clip(RoundedCornerShape(26.dp))
+                .clip(com.shuangxu.todo.ui.nexioui.NexioCornerShape(26.dp))
                 .background(colors.miCard)
                 // 拦截点击，避免点卡片内部被外层的「关闭」吃掉
                 .clickable(interactionSource = noRipple, indication = null) { }
