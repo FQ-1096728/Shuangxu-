@@ -20,11 +20,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.Label
-import androidx.compose.material.icons.rounded.ViewAgenda
+import com.shuangxu.todo.ui.nexioui.NexioCapsuleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -49,6 +45,8 @@ import com.shuangxu.todo.ui.theme.LocalShuangxuColors
 import com.shuangxu.todo.ui.theme.animateNexioColor
 import com.shuangxu.todo.ui.theme.rememberNexioPressScale
 import com.shuangxu.todo.ui.util.rememberListBottomInset
+import com.shuangxu.todo.ui.theme.NexioIcons
+import com.shuangxu.todo.ui.nexioui.NexioCornerShape
 
 /** 「全部」页筛选态：空串代表不筛选 */
 private const val FILTER_ALL = ""
@@ -170,7 +168,7 @@ fun AllTodosScreen(
             todos.isEmpty() -> EmptyState(text = emptyText)
             visible.isEmpty() -> EmptyState(
                 text = "「${filterLabel(filter)}」下还没有事项",
-                icon = Icons.AutoMirrored.Rounded.Label
+                icon = NexioIcons.Label
             )
             else -> LazyColumn(
                 state = listState,
@@ -301,21 +299,18 @@ private fun TagChip(
     onClick: () -> Unit
 ) {
     val colors = LocalShuangxuColors.current
-    val shape = RoundedCornerShape(12.dp)
+    val shape = NexioCornerShape(12.dp)
     val interaction = remember { MutableInteractionSource() }
     val pressScale = rememberNexioPressScale(interaction, pressedScale = 0.95f)
     // 选中态切换走色彩过渡 + 按压缩放，比整块瞬间换色更接近 HyperOS 胶囊的手感
     val background by animateNexioColor(
-        targetValue = if (selected) colors.accent else colors.miCardAlt,
-        durationMillis = 200
+        targetValue = if (selected) colors.accent else colors.miCardAlt
     )
     val contentColor by animateNexioColor(
-        targetValue = if (selected) Color.White else colors.textPrimary,
-        durationMillis = 200
+        targetValue = if (selected) Color.White else colors.textPrimary
     )
     val countColor by animateNexioColor(
-        targetValue = if (selected) Color.White.copy(alpha = 0.72f) else colors.textTertiary,
-        durationMillis = 200
+        targetValue = if (selected) Color.White.copy(alpha = 0.72f) else colors.textTertiary
     )
     Row(
         modifier = Modifier
@@ -351,16 +346,14 @@ private fun TagChip(
 @Composable
 private fun GroupToggle(grouped: Boolean, onClick: () -> Unit) {
     val colors = LocalShuangxuColors.current
-    val shape = RoundedCornerShape(12.dp)
+    val shape = NexioCornerShape(12.dp)
     val interaction = remember { MutableInteractionSource() }
     val pressScale = rememberNexioPressScale(interaction, pressedScale = 0.95f)
     val background by animateNexioColor(
-        targetValue = if (grouped) colors.accent else colors.miCardAlt,
-        durationMillis = 200
+        targetValue = if (grouped) colors.accent else colors.miCardAlt
     )
     val contentColor by animateNexioColor(
-        targetValue = if (grouped) Color.White else colors.textSecondary,
-        durationMillis = 200
+        targetValue = if (grouped) Color.White else colors.textSecondary
     )
     Row(
         modifier = Modifier
@@ -376,7 +369,7 @@ private fun GroupToggle(grouped: Boolean, onClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(
-            imageVector = if (grouped) Icons.Rounded.ViewAgenda else Icons.AutoMirrored.Rounded.Label,
+            imageVector = if (grouped) NexioIcons.ViewAgenda else NexioIcons.Label,
             contentDescription = null,
             tint = contentColor,
             modifier = Modifier.size(16.dp)
@@ -404,7 +397,7 @@ private fun TagGroupHeader(tag: String, count: Int) {
         Box(
             modifier = Modifier
                 .size(7.dp)
-                .clip(CircleShape)
+                .clip(NexioCapsuleShape)
                 .background(if (untagged) colors.textTertiary else colors.accent)
         )
         Spacer(Modifier.width(9.dp))

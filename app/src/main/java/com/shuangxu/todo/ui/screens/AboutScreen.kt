@@ -2,16 +2,10 @@ package com.shuangxu.todo.ui.screens
 
 import android.content.Intent
 import android.net.Uri
-import androidx.activity.compose.BackHandler
+import com.shuangxu.todo.ui.nexioui.NexioBackHandler
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.snap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -28,23 +22,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import com.shuangxu.todo.ui.nexioui.NexioCapsuleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.OpenInNew
-import androidx.compose.material.icons.rounded.BugReport
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.CloudDownload
-import androidx.compose.material.icons.rounded.Code
-import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.ExpandMore
-import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.SwapHoriz
-import androidx.compose.material.icons.rounded.SystemUpdate
-import androidx.compose.material.icons.rounded.Update
-import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -78,6 +57,9 @@ import com.shuangxu.todo.ui.glass.glassBackdropSource
 import com.shuangxu.todo.ui.glass.rememberGlassBackdrop
 import com.shuangxu.todo.ui.theme.LocalReduceMotion
 import com.shuangxu.todo.ui.theme.LocalShuangxuColors
+import com.shuangxu.todo.ui.theme.MiuixMotion
+import com.shuangxu.todo.ui.theme.miuixMorphEnter
+import com.shuangxu.todo.ui.theme.miuixMorphExit
 import com.shuangxu.todo.ui.util.rememberSystemNav
 import com.shuangxu.todo.update.SourceGroup
 import com.shuangxu.todo.update.UpdateSource
@@ -86,6 +68,11 @@ import com.shuangxu.todo.viewmodel.UpdateViewModel
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import com.shuangxu.todo.ui.theme.NexioIcons
+import com.shuangxu.todo.ui.nexioui.NexioCornerShape
+import com.shuangxu.todo.ui.theme.NexioTheme
+import com.shuangxu.todo.ui.theme.NexioPalette
+import com.shuangxu.todo.ui.nexioui.NexioSettingRow
 
 /**
  * 「关于软件」独立页面（设置 → 关于软件 进入）。
@@ -101,13 +88,14 @@ fun AboutScreen(
     modifier: Modifier = Modifier
 ) {
     val colors = LocalShuangxuColors.current
+    val reduceMotion = LocalReduceMotion.current
     val nav = rememberSystemNav()
     val context = LocalContext.current
     val state by vm.state.collectAsStateWithLifecycle()
     val lifecycleOwner = LocalLifecycleOwner.current
     var sourceExpanded by rememberSaveable { mutableStateOf(false) }
 
-    BackHandler { onBack() }
+    NexioBackHandler { onBack() }
 
     // 从系统「安装未知应用」授权页返回时自动续上安装，不用再点一次
     androidx.compose.runtime.DisposableEffect(lifecycleOwner) {
@@ -149,14 +137,14 @@ fun AboutScreen(
         ) {
             Column(modifier = Modifier.padding(vertical = 4.dp)) {
                 AboutRow(
-                    icon = Icons.Rounded.Refresh,
-                    iconColor = Color(0xFF34C759),
+                    icon = NexioIcons.Refresh,
+                    iconColor = NexioPalette.Green,
                     title = "自动检查更新",
                     subtitle = if (state.autoCheck) "每次启动时静默检查，不下载" else "已关闭，仅手动检查"
                 ) { vm.setAutoCheck(!state.autoCheck) }
                 AboutRow(
-                    icon = Icons.Rounded.SwapHoriz,
-                    iconColor = Color(0xFF0A84FF),
+                    icon = NexioIcons.SwapHoriz,
+                    iconColor = NexioPalette.Blue,
                     title = "下载源",
                     subtitle = "${state.sourceName} · ${state.sourceNote}",
                     expandable = true,
@@ -165,8 +153,8 @@ fun AboutScreen(
 
                 AnimatedVisibility(
                     visible = sourceExpanded,
-                    enter = expandVertically(animationSpec = tween(220)) + fadeIn(animationSpec = tween(160)),
-                    exit = shrinkVertically(animationSpec = tween(180)) + fadeOut(animationSpec = tween(120))
+                    enter = miuixMorphEnter(reduceMotion),
+                    exit = miuixMorphExit(reduceMotion)
                 ) {
                     SourcePicker(
                         selected = state.selectedSource,
@@ -178,8 +166,8 @@ fun AboutScreen(
                 }
 
                 AboutRow(
-                    icon = Icons.Rounded.SystemUpdate,
-                    iconColor = Color(0xFF7B61FF),
+                    icon = NexioIcons.SystemUpdate,
+                    iconColor = NexioPalette.Violet,
                     title = if (state.checking) "正在检查…" else "立即检查更新",
                     subtitle = checkSubtitle(state)
                 ) { vm.check(manual = true) }
@@ -204,7 +192,7 @@ fun AboutScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 8.dp)
-                    .clip(RoundedCornerShape(14.dp))
+                    .clip(NexioCornerShape(14.dp))
                     .background(colors.warning.copy(alpha = 0.12f))
                     .clickable { openUrl(context, probe) }
                     .padding(14.dp)
@@ -242,20 +230,20 @@ fun AboutScreen(
         ) {
             Column(modifier = Modifier.padding(vertical = 4.dp)) {
                 AboutRow(
-                    icon = Icons.Rounded.Code,
-                    iconColor = Color(0xFF1C1C1E),
+                    icon = NexioIcons.Code,
+                    iconColor = NexioPalette.Ink,
                     title = "源码仓库",
                     subtitle = "github.com/${vm.repo}"
                 ) { openUrl(context, "https://github.com/${vm.repo}") }
                 AboutRow(
-                    icon = Icons.Rounded.Verified,
-                    iconColor = Color(0xFF5AC8FA),
+                    icon = NexioIcons.Verified,
+                    iconColor = NexioPalette.Teal,
                     title = "开源许可",
                     subtitle = "MIT License · 可自由修改与分发"
                 ) { openUrl(context, "https://github.com/${vm.repo}/blob/main/LICENSE") }
                 AboutRow(
-                    icon = Icons.Rounded.BugReport,
-                    iconColor = Color(0xFFFF9500),
+                    icon = NexioIcons.BugReport,
+                    iconColor = NexioPalette.Amber,
                     title = "问题反馈",
                     subtitle = "提交 Issue 或附上运行日志"
                 ) { openUrl(context, "https://github.com/${vm.repo}/issues") }
@@ -290,7 +278,7 @@ private fun BrandCard(version: String, build: Int) {
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
-            .clip(RoundedCornerShape(22.dp))
+            .clip(NexioCornerShape(22.dp))
             .background(
                 Brush.linearGradient(
                     listOf(colors.accent.copy(alpha = 0.18f), colors.accent.copy(alpha = 0.06f))
@@ -302,11 +290,11 @@ private fun BrandCard(version: String, build: Int) {
             Box(
                 modifier = Modifier
                     .size(56.dp)
-                    .clip(RoundedCornerShape(18.dp))
+                    .clip(NexioCornerShape(18.dp))
                     .background(colors.accent),
                 contentAlignment = Alignment.Center
             ) {
-                Text("霜", fontSize = 26.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+                Text("霜", fontSize = NexioTheme.textStyles.hero.fontSize, fontWeight = FontWeight.SemiBold, color = Color.White)
             }
             Spacer(Modifier.width(14.dp))
             Column {
@@ -355,7 +343,7 @@ private fun UpdatePanel(
             Column(modifier = Modifier.padding(16.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
-                        Icons.Rounded.CloudDownload,
+                        NexioIcons.CloudDownload,
                         contentDescription = null,
                         tint = colors.accent,
                         modifier = Modifier.size(20.dp)
@@ -429,7 +417,7 @@ private fun UpdatePanel(
                         state.downloaded != null -> "安装已下载的版本"
                         else -> "下载并安装"
                     },
-                    icon = if (state.downloading) Icons.Rounded.Download else Icons.Rounded.Update,
+                    icon = if (state.downloading) NexioIcons.Download else NexioIcons.Update,
                     filled = !state.downloading,
                     onClick = {
                         when {
@@ -452,7 +440,7 @@ private fun UpdatePanel(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Icon(
-                    Icons.Rounded.CheckCircle,
+                    NexioIcons.CheckCircle,
                     contentDescription = null,
                     tint = colors.success,
                     modifier = Modifier.size(20.dp)
@@ -474,25 +462,23 @@ private fun DownloadProgress(progress: Float) {
     val reduceMotion = LocalReduceMotion.current
     val animated by animateFloatAsState(
         targetValue = progress,
-        animationSpec = if (reduceMotion) tween(0) else spring(
-            dampingRatio = Spring.DampingRatioNoBouncy,
-            stiffness = Spring.StiffnessMediumLow
-        ),
-        label = "update-progress"
+        // miuix `Slider` 落位弹簧（0.96 / 322）
+        animationSpec = if (reduceMotion) snap() else MiuixMotion.sliderSettling(),
+        label = "miuix-update-progress"
     )
     Column {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(6.dp)
-                .clip(RoundedCornerShape(3.dp))
+                .clip(NexioCornerShape(3.dp))
                 .background(colors.accentSoft)
         ) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth(animated.coerceIn(0f, 1f))
                     .height(6.dp)
-                    .clip(RoundedCornerShape(3.dp))
+                    .clip(NexioCornerShape(3.dp))
                     .background(colors.accent)
             )
         }
@@ -517,7 +503,7 @@ private fun ActionButton(
         modifier = Modifier
             .fillMaxWidth()
             .height(46.dp)
-            .clip(RoundedCornerShape(14.dp))
+            .clip(NexioCornerShape(14.dp))
             .background(if (filled) colors.accent else colors.accentSoft)
             .clickable { onClick() },
         verticalAlignment = Alignment.CenterVertically,
@@ -560,68 +546,16 @@ private fun AboutRow(
     expanded: Boolean = false,
     onClick: () -> Unit
 ) {
-    val colors = LocalShuangxuColors.current
-    val reduceMotion = LocalReduceMotion.current
-    // 可展开行的箭头随展开状态转 180°，比换成另一个图标更连贯
-    val arrow by animateFloatAsState(
-        targetValue = if (expanded) 180f else 0f,
-        animationSpec = if (reduceMotion) tween(0) else spring(
-            dampingRatio = Spring.DampingRatioNoBouncy,
-            stiffness = Spring.StiffnessMediumLow
-        ),
-        label = "about-arrow"
+    // 与设置页共用同一套 NexioUI 偏好行：左图标浅染、标题 + 摘要、可按压下沉 / 展开旋转箭头
+    NexioSettingRow(
+        icon = icon,
+        iconColor = iconColor,
+        title = title,
+        subtitle = subtitle,
+        onClick = onClick,
+        expandable = expandable,
+        expanded = expanded
     )
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable { onClick() }
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Box(
-            Modifier
-                .size(34.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(iconColor),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(19.dp))
-        }
-        Spacer(Modifier.width(14.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                title,
-                style = MaterialTheme.typography.titleMedium,
-                color = colors.miTextPrimary,
-                fontWeight = FontWeight.SemiBold
-            )
-            if (!subtitle.isNullOrBlank()) {
-                Spacer(Modifier.height(3.dp))
-                Text(
-                    subtitle,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.miTextSecondary
-                )
-            }
-        }
-        if (expandable) {
-            Icon(
-                Icons.Rounded.ExpandMore,
-                contentDescription = if (expanded) "收起" else "展开",
-                tint = colors.miTextSecondary,
-                modifier = Modifier
-                    .size(20.dp)
-                    .graphicsLayer { rotationZ = arrow }
-            )
-        } else {
-            Icon(
-                Icons.AutoMirrored.Rounded.OpenInNew,
-                contentDescription = null,
-                tint = colors.miTextSecondary,
-                modifier = Modifier.size(18.dp)
-            )
-        }
-    }
 }
 
 /**
@@ -641,7 +575,7 @@ private fun SourcePicker(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 2.dp)
-            .clip(RoundedCornerShape(14.dp))
+            .clip(NexioCornerShape(14.dp))
             .background(colors.miCardAlt)
             .padding(vertical = 4.dp)
     ) {
@@ -684,11 +618,8 @@ private fun SourceOption(
     val reduceMotion = LocalReduceMotion.current
     val markScale by animateFloatAsState(
         targetValue = if (selected) 1f else 0.86f,
-        animationSpec = if (reduceMotion) tween(0) else spring(
-            dampingRatio = 0.62f,
-            stiffness = 460f
-        ),
-        label = "source-mark"
+        animationSpec = if (reduceMotion) snap() else MiuixMotion.scaleIn(),
+        label = "miuix-source-mark"
     )
     Row(
         modifier = Modifier
@@ -704,16 +635,16 @@ private fun SourceOption(
                     scaleX = markScale
                     scaleY = markScale
                 }
-                .clip(CircleShape)
+                .clip(NexioCapsuleShape)
                 .then(
                     if (selected) Modifier.background(colors.accent)
-                    else Modifier.border(1.5.dp, colors.textTertiary, CircleShape)
+                    else Modifier.border(1.5.dp, colors.textTertiary, NexioCapsuleShape)
                 ),
             contentAlignment = Alignment.Center
         ) {
             if (selected) {
                 Icon(
-                    Icons.Rounded.Check,
+                    NexioIcons.Check,
                     contentDescription = null,
                     tint = Color.White,
                     modifier = Modifier.size(14.dp)

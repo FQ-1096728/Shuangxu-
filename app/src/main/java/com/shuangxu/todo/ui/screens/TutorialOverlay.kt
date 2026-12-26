@@ -1,6 +1,6 @@
 package com.shuangxu.todo.ui.screens
 
-import androidx.activity.compose.BackHandler
+import com.shuangxu.todo.ui.nexioui.NexioBackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -20,13 +20,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import com.shuangxu.todo.ui.nexioui.NexioCapsuleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -45,6 +40,11 @@ import com.shuangxu.todo.data.TutorialArt
 import com.shuangxu.todo.data.TutorialStep
 import com.shuangxu.todo.ui.theme.LocalShuangxuColors
 import kotlinx.coroutines.launch
+import com.shuangxu.todo.ui.theme.NexioIcons
+import com.shuangxu.todo.ui.nexioui.NexioCornerShape
+import com.shuangxu.todo.ui.nexioui.NexioTopCornerShape
+import com.shuangxu.todo.ui.nexioui.NexioBottomCornerShape
+import com.shuangxu.todo.ui.theme.NexioTheme
 
 /**
  * 功能导览全屏层。
@@ -62,7 +62,7 @@ fun TutorialOverlay(
     val scope = rememberCoroutineScope()
     val isLast = pagerState.currentPage >= steps.lastIndex
 
-    BackHandler { onFinish() }
+    NexioBackHandler { onFinish() }
 
     Box(
         modifier = Modifier
@@ -89,7 +89,7 @@ fun TutorialOverlay(
                     style = MaterialTheme.typography.bodyMedium,
                     color = colors.textSecondary,
                     modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(NexioCornerShape(8.dp))
                         .clickable { onFinish() }
                         .padding(horizontal = 8.dp, vertical = 6.dp)
                 )
@@ -117,7 +117,7 @@ fun TutorialOverlay(
                             .padding(horizontal = 3.dp)
                             .height(6.dp)
                             .width(if (active) 18.dp else 6.dp)
-                            .clip(CircleShape)
+                            .clip(NexioCapsuleShape)
                             .background(if (active) colors.accent else colors.textTertiary.copy(alpha = 0.35f))
                     )
                 }
@@ -128,7 +128,7 @@ fun TutorialOverlay(
                     .fillMaxWidth()
                     .padding(horizontal = 22.dp, vertical = 18.dp)
                     .height(50.dp)
-                    .clip(RoundedCornerShape(16.dp))
+                    .clip(NexioCornerShape(16.dp))
                     .background(colors.accent)
                     .clickable {
                         if (isLast) onFinish()
@@ -139,7 +139,7 @@ fun TutorialOverlay(
                 Text(
                     if (isLast) "开始使用" else "下一步",
                     color = Color.White,
-                    fontSize = 15.sp,
+                    fontSize = NexioTheme.textStyles.field.fontSize,
                     fontWeight = FontWeight.SemiBold
                 )
             }
@@ -182,7 +182,7 @@ private fun TutorialPage(step: TutorialStep) {
             step.bullets.forEach { bullet ->
                 Row(verticalAlignment = Alignment.Top) {
                     Icon(
-                        Icons.Rounded.Check,
+                        NexioIcons.Check,
                         contentDescription = null,
                         tint = colors.accent,
                         modifier = Modifier
@@ -212,7 +212,7 @@ private fun ArtFrame(art: TutorialArt) {
         modifier = Modifier
             .fillMaxWidth()
             .height(186.dp)
-            .clip(RoundedCornerShape(22.dp))
+            .clip(NexioCornerShape(22.dp))
             .background(colors.miCardAlt),
         contentAlignment = Alignment.Center
     ) {
@@ -243,7 +243,7 @@ private fun BoxScope.ArtTasks() {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(NexioCornerShape(12.dp))
                     .background(colors.miCard)
                     .padding(horizontal = 10.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -251,7 +251,7 @@ private fun BoxScope.ArtTasks() {
                 Box(
                     modifier = Modifier
                         .size(20.dp)
-                        .clip(CircleShape)
+                        .clip(NexioCapsuleShape)
                         .background(
                             when (index) {
                                 0 -> colors.success
@@ -263,7 +263,7 @@ private fun BoxScope.ArtTasks() {
                 ) {
                     if (index == 0) {
                         Icon(
-                            Icons.Rounded.Check,
+                            NexioIcons.Check,
                             contentDescription = null,
                             tint = Color.White,
                             modifier = Modifier.size(13.dp)
@@ -279,11 +279,11 @@ private fun BoxScope.ArtTasks() {
                 if (index == 1) {
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
+                            .clip(NexioCornerShape(6.dp))
                             .background(colors.warning.copy(alpha = 0.18f))
                             .padding(horizontal = 6.dp, vertical = 3.dp)
                     ) {
-                        Text("长期", fontSize = 9.sp, color = colors.warning, fontWeight = FontWeight.Medium)
+                        Text("长期", fontSize = NexioTheme.textStyles.nano.fontSize, color = colors.warning, fontWeight = FontWeight.Medium)
                     }
                 }
             }
@@ -302,7 +302,7 @@ private fun BoxScope.ArtDetail() {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp))
+                .clip(NexioTopCornerShape(12.dp))
                 .background(colors.miCard)
                 .padding(12.dp)
         ) {
@@ -310,7 +310,7 @@ private fun BoxScope.ArtDetail() {
                 Box(
                     modifier = Modifier
                         .size(18.dp)
-                        .clip(CircleShape)
+                        .clip(NexioCapsuleShape)
                         .background(colors.accent.copy(alpha = 0.22f))
                 )
                 Spacer(Modifier.width(9.dp))
@@ -320,7 +320,7 @@ private fun BoxScope.ArtDetail() {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(bottomStart = 12.dp, bottomEnd = 12.dp))
+                .clip(NexioBottomCornerShape(12.dp))
                 .background(colors.miCard.copy(alpha = 0.72f))
                 .padding(12.dp)
         ) {
@@ -340,11 +340,11 @@ private fun BoxScope.ArtDetail() {
             modifier = Modifier
                 .align(Alignment.CenterHorizontally)
                 .size(22.dp)
-                .clip(CircleShape)
+                .clip(NexioCapsuleShape)
                 .background(colors.accent),
             contentAlignment = Alignment.Center
         ) {
-            Text("↓", fontSize = 11.sp, color = Color.White, fontWeight = FontWeight.Bold)
+            Text("↓", fontSize = NexioTheme.textStyles.footnote2.fontSize, color = Color.White, fontWeight = FontWeight.Bold)
         }
     }
 }
@@ -358,14 +358,14 @@ private fun BoxScope.ArtNotes() {
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Glyph("序", colors.textTertiary)
-            Text("  ⇄  ", fontSize = 15.sp, color = colors.textTertiary)
+            Text("  ⇄  ", fontSize = NexioTheme.textStyles.field.fontSize, color = colors.textTertiary)
             Glyph("记", colors.accent)
         }
         Box(
             modifier = Modifier
                 .width(190.dp)
                 .height(74.dp)
-                .clip(RoundedCornerShape(12.dp))
+                .clip(NexioCornerShape(12.dp))
                 .background(colors.miCard)
                 .padding(12.dp)
         ) {
@@ -398,14 +398,14 @@ private fun WidgetTile(width: Dp, height: Dp, color: Color, colors: com.shuangxu
         modifier = Modifier
             .width(width)
             .height(height)
-            .clip(RoundedCornerShape(10.dp))
+            .clip(NexioCornerShape(10.dp))
             .background(color),
         contentAlignment = Alignment.Center
     ) {
         Box(
             modifier = Modifier
                 .size(14.dp)
-                .clip(CircleShape)
+                .clip(NexioCapsuleShape)
                 .background(colors.accent.copy(alpha = 0.55f))
         )
     }
@@ -422,28 +422,28 @@ private fun BoxScope.ArtUpdate() {
         Box(
             modifier = Modifier
                 .size(54.dp)
-                .clip(CircleShape)
+                .clip(NexioCapsuleShape)
                 .background(colors.accent.copy(alpha = 0.16f)),
             contentAlignment = Alignment.Center
         ) {
-            Text("↑", fontSize = 24.sp, color = colors.accent, fontWeight = FontWeight.Bold)
+            Text("↑", fontSize = NexioTheme.textStyles.title2.fontSize, color = colors.accent, fontWeight = FontWeight.Bold)
         }
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(8.dp)
-                .clip(RoundedCornerShape(4.dp))
+                .clip(NexioCornerShape(4.dp))
                 .background(colors.textTertiary.copy(alpha = 0.22f))
         ) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth(0.62f)
                     .height(8.dp)
-                    .clip(RoundedCornerShape(4.dp))
+                    .clip(NexioCornerShape(4.dp))
                     .background(colors.accent)
             )
         }
-        Text("12 小时节流 · 不反复联网", fontSize = 10.sp, color = colors.textTertiary)
+        Text("12 小时节流 · 不反复联网", fontSize = NexioTheme.textStyles.micro.fontSize, color = colors.textTertiary)
     }
 }
 
@@ -461,15 +461,15 @@ private fun BoxScope.ArtPrompt() {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
+                .clip(NexioCornerShape(16.dp))
                 .background(colors.miCard)
                 .padding(12.dp)
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("发现新版本", fontSize = 9.sp, color = colors.accent, fontWeight = FontWeight.SemiBold)
+                    Text("发现新版本", fontSize = NexioTheme.textStyles.nano.fontSize, color = colors.accent, fontWeight = FontWeight.SemiBold)
                     Spacer(Modifier.weight(1f))
-                    Icon(Icons.Rounded.Close, contentDescription = null, tint = colors.textTertiary, modifier = Modifier.size(10.dp))
+                    Icon(NexioIcons.Close, contentDescription = null, tint = colors.textTertiary, modifier = Modifier.size(10.dp))
                 }
                 Bar(fraction = 0.45f, height = 9.dp, color = colors.textPrimary.copy(alpha = 0.55f))
                 Bar(fraction = 0.85f, height = 6.dp, color = colors.textTertiary.copy(alpha = 0.45f))
@@ -477,11 +477,11 @@ private fun BoxScope.ArtPrompt() {
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(24.dp)
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(NexioCornerShape(8.dp))
                         .background(colors.accent),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text("下载并安装", fontSize = 9.sp, color = Color.White, fontWeight = FontWeight.Medium)
+                    Text("下载并安装", fontSize = NexioTheme.textStyles.nano.fontSize, color = Color.White, fontWeight = FontWeight.Medium)
                 }
             }
         }
@@ -508,14 +508,14 @@ private fun GrowthRow(text: String, widthFraction: Float, colors: com.shuangxu.t
         modifier = Modifier
             .fillMaxWidth(widthFraction)
             .height(44.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .clip(NexioCornerShape(12.dp))
             .background(if (active) colors.miCard else colors.miCard.copy(alpha = 0.55f))
             .padding(horizontal = 12.dp),
         contentAlignment = Alignment.CenterStart
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(
-                Icons.Rounded.AutoAwesome,
+                NexioIcons.AutoAwesome,
                 contentDescription = null,
                 tint = if (active) colors.accent else colors.textTertiary.copy(alpha = 0.45f),
                 modifier = Modifier.size(if (active) 15.dp else 12.dp)
@@ -523,7 +523,7 @@ private fun GrowthRow(text: String, widthFraction: Float, colors: com.shuangxu.t
             Spacer(Modifier.width(8.dp))
             Text(
                 text,
-                fontSize = 10.sp,
+                fontSize = NexioTheme.textStyles.micro.fontSize,
                 color = if (active) colors.textPrimary else colors.textTertiary.copy(alpha = 0.7f),
                 fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal
             )
@@ -559,19 +559,19 @@ private fun SortDemoGroup(label: String, count: Int, accent: Color, barFraction:
                 Modifier
                     .width(3.dp)
                     .height(10.dp)
-                    .clip(RoundedCornerShape(2.dp))
+                    .clip(NexioCornerShape(2.dp))
                     .background(accent)
             )
             Spacer(Modifier.width(6.dp))
-            Text(label, fontSize = 9.sp, color = colors.textSecondary)
+            Text(label, fontSize = NexioTheme.textStyles.nano.fontSize, color = colors.textSecondary)
             Spacer(Modifier.width(5.dp))
-            Text("$count", fontSize = 8.sp, color = colors.textTertiary)
+            Text("$count", fontSize = NexioTheme.textStyles.tiny.fontSize, color = colors.textTertiary)
         }
         repeat(count) { index ->
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(9.dp))
+                    .clip(NexioCornerShape(9.dp))
                     .background(colors.miCard)
                     .padding(horizontal = 9.dp, vertical = 7.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -579,7 +579,7 @@ private fun SortDemoGroup(label: String, count: Int, accent: Color, barFraction:
                 Box(
                     modifier = Modifier
                         .size(14.dp)
-                        .clip(CircleShape)
+                        .clip(NexioCapsuleShape)
                         .background(accent.copy(alpha = 0.22f))
                 )
                 Spacer(Modifier.width(8.dp))
@@ -607,24 +607,24 @@ private fun BoxScope.ArtAlarm() {
         Box(
             modifier = Modifier
                 .size(74.dp)
-                .clip(CircleShape)
+                .clip(NexioCapsuleShape)
                 .background(colors.accent.copy(alpha = 0.16f)),
             contentAlignment = Alignment.Center
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("07:30", fontSize = 17.sp, color = colors.accent, fontWeight = FontWeight.SemiBold)
-                Text("该起了", fontSize = 8.sp, color = colors.accent.copy(alpha = 0.85f))
+                Text("07:30", fontSize = NexioTheme.textStyles.main.fontSize, color = colors.accent, fontWeight = FontWeight.SemiBold)
+                Text("该起了", fontSize = NexioTheme.textStyles.tiny.fontSize, color = colors.accent.copy(alpha = 0.85f))
             }
         }
         Box(
             modifier = Modifier
-                .clip(RoundedCornerShape(6.dp))
+                .clip(NexioCornerShape(6.dp))
                 .background(colors.accent)
                 .padding(horizontal = 8.dp, vertical = 3.dp)
         ) {
-            Text("系统闹钟联动", fontSize = 9.sp, color = Color.White, fontWeight = FontWeight.Medium)
+            Text("系统闹钟联动", fontSize = NexioTheme.textStyles.nano.fontSize, color = Color.White, fontWeight = FontWeight.Medium)
         }
-        Text("状态栏显示闹钟 · 到点响铃通知", fontSize = 9.sp, color = colors.textTertiary)
+        Text("状态栏显示闹钟 · 到点响铃通知", fontSize = NexioTheme.textStyles.nano.fontSize, color = colors.textTertiary)
     }
 }
 
@@ -634,7 +634,7 @@ private fun Bar(fraction: Float, height: Dp, color: Color) {
         modifier = Modifier
             .fillMaxWidth(fraction.coerceIn(0.02f, 1f))
             .height(height)
-            .clip(RoundedCornerShape(height / 2))
+            .clip(NexioCornerShape(height / 2))
             .background(color)
     )
 }
@@ -643,11 +643,11 @@ private fun Bar(fraction: Float, height: Dp, color: Color) {
 private fun PillButton(text: String, color: Color) {
     Box(
         modifier = Modifier
-            .clip(RoundedCornerShape(6.dp))
+            .clip(NexioCornerShape(6.dp))
             .background(color.copy(alpha = 0.16f))
             .padding(horizontal = 8.dp, vertical = 3.dp)
     ) {
-        Text(text, fontSize = 9.sp, color = color, fontWeight = FontWeight.Medium)
+        Text(text, fontSize = NexioTheme.textStyles.nano.fontSize, color = color, fontWeight = FontWeight.Medium)
     }
 }
 
@@ -656,10 +656,10 @@ private fun Glyph(text: String, color: Color) {
     Box(
         modifier = Modifier
             .size(38.dp)
-            .clip(RoundedCornerShape(10.dp))
+            .clip(NexioCornerShape(10.dp))
             .background(color.copy(alpha = 0.12f)),
         contentAlignment = Alignment.Center
     ) {
-        Text(text, fontSize = 18.sp, color = color, fontWeight = FontWeight.SemiBold)
+        Text(text, fontSize = NexioTheme.textStyles.title4.fontSize, color = color, fontWeight = FontWeight.SemiBold)
     }
 }

@@ -1,8 +1,10 @@
 package com.shuangxu.todo.ui.screens
 
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -25,27 +27,14 @@ import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import com.shuangxu.todo.ui.nexioui.NexioCapsuleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Alarm
-import androidx.compose.material.icons.rounded.CalendarMonth
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.ChevronLeft
-import androidx.compose.material.icons.rounded.ChevronRight
-import androidx.compose.material.icons.rounded.Repeat
-import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material3.Button
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TimePicker
-import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -63,7 +52,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
+import com.shuangxu.todo.ui.nexioui.NexioOverlayDialog
+import com.shuangxu.todo.ui.nexioui.NexioTimeWheel
 import androidx.compose.ui.window.DialogProperties
 import com.shuangxu.todo.ui.components.MiCard
 import com.shuangxu.todo.ui.components.NexioSwitch
@@ -76,6 +66,7 @@ import com.shuangxu.todo.ui.nexioui.NexioSegmentedControl
 import com.shuangxu.todo.ui.nexioui.NexioTextButton
 import com.shuangxu.todo.ui.theme.LocalCornerRadius
 import com.shuangxu.todo.ui.theme.LocalReduceMotion
+import com.shuangxu.todo.ui.theme.MiuixSheetMotion
 import com.shuangxu.todo.ui.theme.LocalShuangxuColors
 import com.shuangxu.todo.ui.theme.animateNexioColor
 import com.shuangxu.todo.ui.theme.rememberNexioPressScale
@@ -85,6 +76,8 @@ import com.shuangxu.todo.util.formatDayLabel
 import com.shuangxu.todo.util.formatDuration
 import com.shuangxu.todo.util.startOfDay
 import java.util.Calendar
+import com.shuangxu.todo.ui.theme.NexioIcons
+import com.shuangxu.todo.ui.theme.NexioTheme
 
 /** 时间与提醒模块的最终选择结果 */
 data class TimeSelection(
@@ -119,15 +112,24 @@ fun TimePickerSheet(
     val colors = LocalShuangxuColors.current
     val radius = LocalCornerRadius.current
     val reduceMotion = LocalReduceMotion.current
+    val density = LocalDensity.current
+    val configuration = LocalConfiguration.current
+    val screenHeightPx = with(density) { configuration.screenHeightDp.dp.toPx() }
     var tab by remember { mutableIntStateOf(initialTab) }
 
     // 底部面板入场：由下往上滑入 + 淡入，减弱动态时缩短为纯淡入
     var entered by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { entered = true }
+    // miuix SheetMotion.Default：整屏高度滑入（0.9 / 0.38s）+ 300ms 遮罩淡入
     val enter by animateFloatAsState(
         targetValue = if (entered) 1f else 0f,
-        animationSpec = if (reduceMotion) tween(160) else spring(dampingRatio = 1f, stiffness = 380f),
-        label = "time-sheet-enter"
+        animationSpec = if (reduceMotion) snap() else MiuixSheetMotion.slide,
+        label = "miuix-time-sheet-enter"
+    )
+    val dim by animateFloatAsState(
+        targetValue = if (entered) 1f else 0f,
+        animationSpec = if (reduceMotion) snap() else MiuixSheetMotion.dimEnter,
+        label = "miuix-time-sheet-enter-dim"
     )
 
     var selectedDay by remember {
@@ -172,7 +174,7 @@ fun TimePickerSheet(
         )
     }
 
-    Dialog(
+    NexioOverlayDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
@@ -186,7 +188,7 @@ fun TimePickerSheet(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color.Black.copy(alpha = (if (colors.isDark) 0.6f else 0.3f) * enter))
+                    .background(Color.Black.copy(alpha = (if (colors.isDark) 0.6f else 0.3f) * dim))
                     .clickable(interactionSource = null, indication = null) { onDismiss() }
             )
 
@@ -197,8 +199,8 @@ fun TimePickerSheet(
                     .fillMaxWidth()
                     .fillMaxHeight(0.92f)
                     .graphicsLayer {
-                        alpha = enter
-                        translationY = (1f - enter) * 56.dp.toPx()
+                        // miuix SheetMotion.Default：按整屏容器高度从底部滑入，面板本身不淡入
+                        translationY = screenHeightPx * (1f - enter)
                     }
                     .background(
                         colors.sheetBackground,
@@ -218,7 +220,7 @@ fun TimePickerSheet(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     NexioIconButton(
-                        icon = Icons.Rounded.Close,
+                        icon = NexioIcons.Close,
                         contentDescription = "关闭",
                         onClick = onDismiss,
                         size = 38.dp,
@@ -383,7 +385,7 @@ private fun HeaderIcon(icon: androidx.compose.ui.graphics.vector.ImageVector, de
     Box(
         modifier = Modifier
             .size(38.dp)
-            .clip(CircleShape)
+            .clip(NexioCapsuleShape)
             .clickable { onClick() },
         contentAlignment = Alignment.Center
     ) {
@@ -406,7 +408,7 @@ private fun TabLabel(text: String, selected: Boolean, onClick: () -> Unit) {
             Modifier
                 .height(2.dp)
                 .width(26.dp)
-                .clip(RoundedCornerShape(2.dp))
+                .clip(NexioCornerShape(2.dp))
                 .background(if (selected) colors.accent else Color.Transparent)
         )
     }
@@ -453,18 +455,18 @@ private fun DateTab(
     Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Spacer(Modifier.weight(1f))
         Icon(
-            Icons.Rounded.ChevronLeft, contentDescription = "上个月", tint = colors.textSecondary,
+            NexioIcons.ChevronLeft, contentDescription = "上个月", tint = colors.textSecondary,
             modifier = Modifier
                 .size(32.dp)
-                .clip(CircleShape)
+                .clip(NexioCapsuleShape)
                 .clickable { onMonthChange(-1) }
         )
         Spacer(Modifier.width(12.dp))
         Icon(
-            Icons.Rounded.ChevronRight, contentDescription = "下个月", tint = colors.textSecondary,
+            NexioIcons.ChevronRight, contentDescription = "下个月", tint = colors.textSecondary,
             modifier = Modifier
                 .size(32.dp)
-                .clip(CircleShape)
+                .clip(NexioCapsuleShape)
                 .clickable { onMonthChange(1) }
         )
     }
@@ -472,7 +474,7 @@ private fun DateTab(
     Row(modifier = Modifier.fillMaxWidth()) {
         listOf("一", "二", "三", "四", "五", "六", "日").forEach {
             Text(
-                it, color = colors.textTertiary, fontSize = 12.sp, textAlign = TextAlign.Center,
+                it, color = colors.textTertiary, fontSize = NexioTheme.textStyles.caption.fontSize, textAlign = TextAlign.Center,
                 modifier = Modifier.weight(1f)
             )
         }
@@ -503,7 +505,7 @@ private fun DateTab(
                                 scaleX = cellScale
                                 scaleY = cellScale
                             }
-                            .clip(CircleShape)
+                            .clip(NexioCapsuleShape)
                             .background(cellBg)
                             .clickable(
                                 interactionSource = cellInteraction,
@@ -514,7 +516,7 @@ private fun DateTab(
                         Text(
                             text = day.toString(),
                             color = cellText,
-                            fontSize = 14.sp,
+                            fontSize = NexioTheme.textStyles.body2.fontSize,
                             fontWeight = if (isToday || isSelected) FontWeight.Bold else FontWeight.Normal
                         )
                     }
@@ -527,7 +529,7 @@ private fun DateTab(
     MiCard(modifier = Modifier.fillMaxWidth(), radius = radius + 2.dp, color = colors.miCard) {
         Column(Modifier.padding(vertical = 6.dp, horizontal = 16.dp)) {
             DetailRow(
-                icon = Icons.Rounded.Schedule,
+                icon = NexioIcons.Schedule,
                 label = "时间",
                 value = formatChineseTime(singleTime),
                 showClear = singleTime > 0L,
@@ -536,7 +538,7 @@ private fun DateTab(
             )
             Spacer(Modifier.height(4.dp))
             DetailRow(
-                icon = Icons.Rounded.Alarm,
+                icon = NexioIcons.Alarm,
                 label = "提醒",
                 value = reminderLabel(reminder),
                 showClear = reminder >= 0,
@@ -545,7 +547,7 @@ private fun DateTab(
             )
             Spacer(Modifier.height(4.dp))
             DetailRow(
-                icon = Icons.Rounded.Repeat,
+                icon = NexioIcons.Repeat,
                 label = "重复",
                 value = repeatLabel(repeat),
                 showClear = false,
@@ -660,7 +662,7 @@ private fun RangeTab(
     MiCard(modifier = Modifier.fillMaxWidth(), radius = radius, color = colors.miCard) {
         Column(Modifier.padding(vertical = 6.dp, horizontal = 16.dp)) {
             DetailRow(
-                icon = Icons.Rounded.Alarm,
+                icon = NexioIcons.Alarm,
                 label = "提醒",
                 value = reminderLabel(reminder),
                 showClear = reminder >= 0,
@@ -669,7 +671,7 @@ private fun RangeTab(
             )
             Spacer(Modifier.height(4.dp))
             DetailRow(
-                icon = Icons.Rounded.Repeat,
+                icon = NexioIcons.Repeat,
                 label = "重复",
                 value = repeatLabel(repeat),
                 showClear = false,
@@ -708,29 +710,32 @@ private fun DetailRow(
             Box(
                 Modifier
                     .size(24.dp)
-                    .clip(CircleShape)
+                    .clip(NexioCapsuleShape)
                     .clickable { onClear() },
                 contentAlignment = Alignment.Center
             ) {
-                Icon(Icons.Rounded.Close, contentDescription = "清除", tint = colors.accent, modifier = Modifier.size(16.dp))
+                Icon(NexioIcons.Close, contentDescription = "清除", tint = colors.accent, modifier = Modifier.size(16.dp))
             }
         }
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ClockPickerDialog(initial: Long, onDismiss: () -> Unit, onConfirm: (Long) -> Unit) {
     val colors = LocalShuangxuColors.current
     val cal = Calendar.getInstance().apply { timeInMillis = initial }
-    val state = rememberTimePickerState(
-        cal.get(Calendar.HOUR_OF_DAY),
-        cal.get(Calendar.MINUTE),
-        false
-    )
-    Dialog(onDismissRequest = onDismiss) {
+    var hour by remember { mutableIntStateOf(cal.get(Calendar.HOUR_OF_DAY)) }
+    var minute by remember { mutableIntStateOf(cal.get(Calendar.MINUTE)) }
+    NexioOverlayDialog(onDismissRequest = onDismiss) {
         NexioDialogCard(modifier = Modifier.fillMaxWidth(), padding = 16.dp) {
-            TimePicker(state = state)
+            // NexioUI NumberPicker 滚轮：24 小时制「时 : 分」
+            NexioTimeWheel(
+                hour = hour,
+                minute = minute,
+                onHourChange = { hour = it },
+                onMinuteChange = { minute = it },
+                modifier = Modifier.padding(vertical = 8.dp)
+            )
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)
@@ -740,8 +745,8 @@ internal fun ClockPickerDialog(initial: Long, onDismiss: () -> Unit, onConfirm: 
                     text = "确定",
                     onClick = {
                         val result = Calendar.getInstance().apply {
-                            set(Calendar.HOUR_OF_DAY, state.hour)
-                            set(Calendar.MINUTE, state.minute)
+                            set(Calendar.HOUR_OF_DAY, hour)
+                            set(Calendar.MINUTE, minute)
                             set(Calendar.SECOND, 0)
                             set(Calendar.MILLISECOND, 0)
                         }.timeInMillis
@@ -764,7 +769,7 @@ private fun <T> OptionDialog(
     onSelect: (T) -> Unit
 ) {
     val colors = LocalShuangxuColors.current
-    Dialog(onDismissRequest = onDismiss) {
+    NexioOverlayDialog(onDismissRequest = onDismiss) {
         NexioDialogCard(modifier = Modifier.fillMaxWidth(), padding = 12.dp) {
             Text(
                 title,
@@ -793,7 +798,7 @@ private fun <T> OptionDialog(
                 ) {
                     Text(label, style = MaterialTheme.typography.bodyLarge, color = colors.textPrimary, modifier = Modifier.weight(1f))
                     if (active) {
-                        Icon(Icons.Rounded.Check, contentDescription = null, tint = colors.accent, modifier = Modifier.size(18.dp))
+                        Icon(NexioIcons.Check, contentDescription = null, tint = colors.accent, modifier = Modifier.size(18.dp))
                     }
                 }
             }

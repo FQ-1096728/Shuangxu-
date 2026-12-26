@@ -1,12 +1,6 @@
 package com.shuangxu.todo.ui.components
 
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -17,11 +11,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ContentCopy
-import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -40,7 +29,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
+import com.shuangxu.todo.ui.nexioui.NexioOverlayDialog
 import androidx.compose.ui.window.DialogProperties
 import com.haooz.softglass.backdrop.GlassBackdrop
 import com.haooz.softglass.backdrop.drawBackdrop
@@ -54,25 +43,25 @@ import com.shuangxu.todo.ui.theme.LocalHighContrast
 import com.shuangxu.todo.ui.theme.LocalReduceMotion
 import com.shuangxu.todo.ui.theme.LocalReduceTransparency
 import com.shuangxu.todo.ui.theme.LocalShuangxuColors
+import com.shuangxu.todo.ui.theme.MiuixPopupMotion
+import com.shuangxu.todo.ui.theme.animateNexioColor
+import com.shuangxu.todo.ui.theme.rememberNexioPressScale
 import kotlinx.coroutines.launch
-
-/** 进场缓动：带一点过冲（参考 ShortcutMenu 的 MenuEnterEasing）。 */
-private val MenuEnterEasing = CubicBezierEasing(0.3f, 1.25f, 0.32f, 1f)
-
-/** 退场缓动（参考 MenuExitEasing）。 */
-private val MenuExitEasing = CubicBezierEasing(0.3f, 1f, 0.3f, 1f)
+import com.shuangxu.todo.ui.theme.NexioIcons
+import com.shuangxu.todo.ui.nexioui.NexioCornerShape
 
 private val ActionMenuShape: () -> Shape = { ContinuousCapsule() }
 
 /**
  * 长按事项后浮现的小型柔光玻璃浮窗：编辑 / 复制 / 删除。
  *
- * 与参考项目 ShortcutMenu 同一套做法：
- * - 面板走 SoftGlass `drawBackdrop` —— 采样首页列表内容（跨窗口由库按屏幕坐标对齐），
- *   6dp 模糊 + 实时柔光着色器，连续胶囊形状裁剪，库自己画投影；
- * - 进场：缩放 0.24 → 1（420ms，带轻微过冲的贝塞尔）+ 透明度 0 → 1（240ms），
- *   而不是单纯淡入；退场：缩放回到 0.24（240ms）+ 透明度归零（120ms）后再关闭；
- * - 图标保持单色高对比，仅删除保留红色破坏性语义。
+ * 面板材质沿用 SoftGlass `drawBackdrop`（采样首页列表、6dp 模糊 + 实时柔光着色器），
+ * 出入场完全对齐 miuix `ListPopupLayout` / `ListPopupContentImpl`：
+ * - 几何进度走 `FractionAnimationSpec`（spring 0.82 / 362.5，阈值 0.001），
+ *   缩放从 0.15 → 1（`scale = 0.15 + 0.85 × fraction`）；
+ * - 内容透明度 200ms 线性淡入、150ms 线性淡出（退出时以透明度为主时序，淡出即卸载）；
+ * - 遮罩 300ms 淡入 / 150ms 淡出，均用 miuix `SinOutEasing`；
+ * - 图标保持单色高对比，仅删除保留红色破坏性语义；按压走 miuix pressDown / pressUp。
  */
 @Composable
 fun TodoActionMenu(
@@ -93,18 +82,22 @@ fun TodoActionMenu(
         isLiveGlassSupported() &&
         !reduceTransparency && !highContrast
 
-    val scale = remember { Animatable(0f) }
+    // miuix ListPopup 三段进度：缩放 / 内容透明度 / 遮罩
+    val fraction = remember { Animatable(0f) }
     val alpha = remember { Animatable(0f) }
+    val dim = remember { Animatable(0f) }
     var mounted by remember { mutableStateOf(true) }
     var dismissing by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         if (reduceMotion) {
-            scale.snapTo(1f)
+            fraction.snapTo(1f)
             alpha.snapTo(1f)
+            dim.snapTo(1f)
         } else {
-            launch { scale.animateTo(1f, tween(420, easing = MenuEnterEasing)) }
-            launch { alpha.animateTo(1f, tween(240)) }
+            launch { fraction.animateTo(1f, MiuixPopupMotion.fraction) }
+            launch { dim.animateTo(1f, MiuixPopupMotion.dimIn) }
+            launch { alpha.animateTo(1f, MiuixPopupMotion.alphaIn) }
         }
     }
 
@@ -117,8 +110,10 @@ fun TodoActionMenu(
                 mounted = false
                 action()
             } else {
-                launch { scale.animateTo(0.24f, tween(240, easing = MenuExitEasing)) }
-                alpha.animateTo(0f, tween(120))
+                launch { fraction.animateTo(0f, MiuixPopupMotion.fraction) }
+                launch { dim.animateTo(0f, MiuixPopupMotion.dimOut) }
+                // 透明度是退场主时序：内容淡出后立即卸载（miuix ListPopupLayout）
+                alpha.animateTo(0f, MiuixPopupMotion.alphaOut)
                 mounted = false
                 action()
             }
@@ -130,14 +125,14 @@ fun TodoActionMenu(
     val glyph = colors.textPrimary
     val panelModifier = Modifier.size(width = 196.dp, height = 58.dp)
 
-    Dialog(
+    NexioOverlayDialog(
         onDismissRequest = { dismissThen(onDismiss) },
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
     ) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = (if (colors.isDark) 0.6f else 0.3f) * alpha.value))
+                .background(Color.Black.copy(alpha = (if (colors.isDark) 0.6f else 0.3f) * dim.value))
                 .clickable(interactionSource = null, indication = null) { dismissThen(onDismiss) },
             contentAlignment = Alignment.Center
         ) {
@@ -157,12 +152,14 @@ fun TodoActionMenu(
                         )
                     }
                 }
-                // 图层变换：进场 / 退场缩放 + 淡入淡出（读取 Animatable，逐帧生效，不触发重组）
+                // 图层变换：miuix ListPopup 缩放 0.15 → 1 + 内容透明度（读取 Animatable，逐帧生效，不触发重组）
                 val layerBlock: GraphicsLayerScope.() -> Unit = remember {
                     {
-                        scaleX = scale.value
-                        scaleY = scale.value
+                        val s = MiuixPopupMotion.scale(fraction.value)
+                        scaleX = s
+                        scaleY = s
                         this.alpha = alpha.value
+                        transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0.5f)
                     }
                 }
                 Box(
@@ -186,9 +183,11 @@ fun TodoActionMenu(
             } else {
                 AppleGlassSurface(
                     modifier = panelModifier.graphicsLayer {
-                        scaleX = scale.value
-                        scaleY = scale.value
+                        val s = MiuixPopupMotion.scale(fraction.value)
+                        scaleX = s
+                        scaleY = s
                         this.alpha = alpha.value
+                        transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0.5f)
                     },
                     radius = 29.dp,
                     glowEnabled = true,
@@ -223,9 +222,9 @@ private fun ActionMenuRow(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        ActionIcon(Icons.Rounded.Edit, "编辑", glyph, onEdit)
-        ActionIcon(Icons.Rounded.ContentCopy, "复制", glyph, onDuplicate)
-        ActionIcon(Icons.Rounded.Delete, "删除", danger, onDelete)
+        ActionIcon(NexioIcons.Edit, "编辑", glyph, onEdit)
+        ActionIcon(NexioIcons.ContentCopy, "复制", glyph, onDuplicate)
+        ActionIcon(NexioIcons.Delete, "删除", danger, onDelete)
     }
 }
 
@@ -238,15 +237,10 @@ private fun ActionIcon(
 ) {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.9f else 1f,
-        animationSpec = spring(dampingRatio = 1f, stiffness = 1400f),
-        label = "action-press"
-    )
-    val fill by animateColorAsState(
-        targetValue = if (pressed) tint.copy(alpha = 0.16f) else Color.Transparent,
-        animationSpec = tween(durationMillis = 120),
-        label = "action-bg"
+    // miuix pressDown / pressUp 按压下沉 + navContent 150ms 底色过渡
+    val scale = rememberNexioPressScale(interaction, pressedScale = 0.9f)
+    val fill by animateNexioColor(
+        targetValue = if (pressed) tint.copy(alpha = 0.16f) else Color.Transparent
     )
     Box(
         modifier = Modifier
@@ -255,7 +249,7 @@ private fun ActionIcon(
                 scaleX = scale
                 scaleY = scale
             }
-            .clip(RoundedCornerShape(14.dp))
+            .clip(NexioCornerShape(14.dp))
             .background(fill)
             .clickable(interactionSource = interaction, indication = null) { onClick() },
         contentAlignment = Alignment.Center

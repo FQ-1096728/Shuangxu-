@@ -1,5 +1,7 @@
 package com.shuangxu.todo.ui.nexioui
 
+import androidx.compose.foundation.shape.CornerBasedShape
+import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.geometry.Rect
@@ -42,25 +44,7 @@ class NexioCornerShape(
         val bl = with(density) { bottomStart.toPx() }.coerceIn(0f, limit)
         if (tl + tr + br + bl <= 0f) return Outline.Rectangle(Rect(0f, 0f, w, h))
 
-        // 胶囊（半径 = 短边一半）用圆的标准贝塞尔近似；其余用更饱满的连续曲率手柄
-        fun handle(r: Float): Float = if (r >= limit - 0.5f) r * 0.5523f else r * 0.68f
-        val ktl = handle(tl)
-        val ktr = handle(tr)
-        val kbr = handle(br)
-        val kbl = handle(bl)
-
-        val path = Path()
-        path.moveTo(tl, 0f)
-        path.lineTo(w - tr, 0f)
-        if (tr > 0f) path.cubicTo(w - tr + ktr, 0f, w, tr - ktr, w, tr)
-        path.lineTo(w, h - br)
-        if (br > 0f) path.cubicTo(w, h - br + kbr, w - br + kbr, h, w - br, h)
-        path.lineTo(bl, h)
-        if (bl > 0f) path.cubicTo(bl - kbl, h, 0f, h - bl + kbl, 0f, h - bl)
-        path.lineTo(0f, tl)
-        if (tl > 0f) path.cubicTo(0f, tl - ktl, tl - ktl, 0f, tl, 0f)
-        path.close()
-        return Outline.Generic(path)
+        return nexioContinuousOutline(size, tl, tr, br, bl)
     }
 
     override fun equals(other: Any?): Boolean = other is NexioCornerShape &&
@@ -78,8 +62,73 @@ class NexioCornerShape(
     }
 }
 
+
+/** 四个角的连续曲率轮廓（四角像素半径）；[NexioCornerShape] 与 [NexioThemeShape] 共用 */
+private fun nexioContinuousOutline(size: Size, tl: Float, tr: Float, br: Float, bl: Float): Outline {
+    val w = size.width
+    val h = size.height
+    if (w <= 0f || h <= 0f || tl + tr + br + bl <= 0f) return Outline.Rectangle(Rect(0f, 0f, w, h))
+    val limit = min(w, h) / 2f
+    val l = tl.coerceIn(0f, limit)
+    val r = tr.coerceIn(0f, limit)
+    val b = br.coerceIn(0f, limit)
+    val a = bl.coerceIn(0f, limit)
+    // 胶囊（半径 = 短边一半）用圆的标准贝塞尔近似；其余用更饱满的连续曲率手柄
+    fun handle(radius: Float): Float = if (radius >= limit - 0.5f) radius * 0.5523f else radius * 0.68f
+    val ktl = handle(l)
+    val ktr = handle(r)
+    val kbr = handle(b)
+    val kbl = handle(a)
+
+    val path = Path()
+    path.moveTo(l, 0f)
+    path.lineTo(w - r, 0f)
+    if (r > 0f) path.cubicTo(w - r + ktr, 0f, w, r - ktr, w, r)
+    path.lineTo(w, h - b)
+    if (b > 0f) path.cubicTo(w, h - b + kbr, w - b + kbr, h, w - b, h)
+    path.lineTo(a, h)
+    if (a > 0f) path.cubicTo(a - kbl, h, 0f, h - a + kbl, 0f, h - a)
+    path.lineTo(0f, l)
+    if (l > 0f) path.cubicTo(0f, l - ktl, l - ktl, 0f, l, 0f)
+    path.close()
+    return Outline.Generic(path)
+}
+
+/**
+ * 适配 Material3 `Shapes` 的连续曲率形状（`CornerBasedShape`）。
+ * 仅用于主题形状令牌；页面与组件直接使用 [NexioCornerShape]。
+ */
+class NexioThemeShape(private val radius: Dp) : CornerBasedShape(
+    topStart = CornerSize(radius),
+    topEnd = CornerSize(radius),
+    bottomEnd = CornerSize(radius),
+    bottomStart = CornerSize(radius)
+) {
+    override fun copy(
+        topStart: CornerSize,
+        topEnd: CornerSize,
+        bottomEnd: CornerSize,
+        bottomStart: CornerSize
+    ): CornerBasedShape = this
+
+    override fun createOutline(
+        size: Size,
+        topStart: Float,
+        topEnd: Float,
+        bottomEnd: Float,
+        bottomStart: Float,
+        layoutDirection: LayoutDirection
+    ): Outline = nexioContinuousOutline(size, topStart, topEnd, bottomEnd, bottomStart)
+}
+
 @Composable
 fun rememberNexioShape(radius: Dp): Shape = remember(radius) { NexioCornerShape(radius) }
 
 /** 只有上方两个角有连续曲率圆角（底部弹层的顶边）。 */
 fun NexioTopCornerShape(top: Dp): Shape = NexioCornerShape(top, top, 0.dp, 0.dp)
+
+/** 只有下方两个角有连续曲率圆角（底部操作面板的底边）。 */
+fun NexioBottomCornerShape(bottom: Dp): Shape = NexioCornerShape(0.dp, 0.dp, bottom, bottom)
+
+/** 圆形 / 胶囊轮廓：用超大半径触发 [NexioCornerShape] 的胶囊分支，替代 `CircleShape`。 */
+val NexioCapsuleShape: Shape = NexioCornerShape(1000.dp)

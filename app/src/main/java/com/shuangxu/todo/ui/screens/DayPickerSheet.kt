@@ -23,20 +23,16 @@ import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import com.shuangxu.todo.ui.nexioui.NexioCapsuleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.ChevronLeft
-import androidx.compose.material.icons.rounded.ChevronRight
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -54,7 +50,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
+import com.shuangxu.todo.ui.nexioui.NexioOverlayDialog
 import androidx.compose.ui.window.DialogProperties
 import com.shuangxu.todo.ui.nexioui.NexioChip
 import com.shuangxu.todo.ui.nexioui.NexioCornerShape
@@ -62,12 +58,15 @@ import com.shuangxu.todo.ui.nexioui.NexioIconButton
 import com.shuangxu.todo.ui.nexioui.rememberNexioShape
 import com.shuangxu.todo.ui.theme.LocalCornerRadius
 import com.shuangxu.todo.ui.theme.LocalReduceMotion
+import com.shuangxu.todo.ui.theme.MiuixSheetMotion
 import com.shuangxu.todo.ui.theme.LocalShuangxuColors
 import com.shuangxu.todo.ui.theme.animateNexioColor
 import com.shuangxu.todo.ui.theme.rememberNexioPressScale
 import com.shuangxu.todo.util.formatDateFull
 import com.shuangxu.todo.util.startOfDay
 import java.util.Calendar
+import com.shuangxu.todo.ui.theme.NexioIcons
+import com.shuangxu.todo.ui.theme.NexioTheme
 
 /**
  * 只选「哪一天」的轻量日历弹层，给长期任务的起止日、打卡任务的开始日用。
@@ -89,14 +88,23 @@ fun DayPickerSheet(
     val colors = LocalShuangxuColors.current
     val radius = LocalCornerRadius.current
     val reduceMotion = LocalReduceMotion.current
+    val density = LocalDensity.current
+    val configuration = LocalConfiguration.current
+    val screenHeightPx = with(density) { configuration.screenHeightDp.dp.toPx() }
 
     // 底部面板入场：由下往上滑入 + 淡入，减弱动态时缩短为纯淡入
     var entered by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { entered = true }
+    // miuix SheetMotion.Default：整屏高度滑入（0.9 / 0.38s）+ 300ms 遮罩淡入
     val enter by animateFloatAsState(
         targetValue = if (entered) 1f else 0f,
-        animationSpec = if (reduceMotion) tween(160) else spring(dampingRatio = 1f, stiffness = 380f),
-        label = "day-sheet-enter"
+        animationSpec = if (reduceMotion) snap() else MiuixSheetMotion.slide,
+        label = "miuix-day-sheet-enter"
+    )
+    val dim by animateFloatAsState(
+        targetValue = if (entered) 1f else 0f,
+        animationSpec = if (reduceMotion) snap() else MiuixSheetMotion.dimEnter,
+        label = "miuix-day-sheet-enter-dim"
     )
 
     var selected by remember {
@@ -121,7 +129,7 @@ fun DayPickerSheet(
         while (size % 7 != 0) add(null)
     }
 
-    Dialog(
+    NexioOverlayDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
@@ -135,7 +143,7 @@ fun DayPickerSheet(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color.Black.copy(alpha = (if (colors.isDark) 0.6f else 0.3f) * enter))
+                    .background(Color.Black.copy(alpha = (if (colors.isDark) 0.6f else 0.3f) * dim))
                     .clickable(interactionSource = null, indication = null) { onDismiss() }
             )
 
@@ -146,8 +154,8 @@ fun DayPickerSheet(
                     .fillMaxWidth()
                     .fillMaxHeight(0.78f)
                     .graphicsLayer {
-                        alpha = enter
-                        translationY = (1f - enter) * 56.dp.toPx()
+                        // miuix SheetMotion.Default：按整屏容器高度从底部滑入，面板本身不淡入
+                        translationY = screenHeightPx * (1f - enter)
                     }
                     .background(
                         colors.sheetBackground,
@@ -166,7 +174,7 @@ fun DayPickerSheet(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     NexioIconButton(
-                        icon = Icons.Rounded.Close,
+                        icon = NexioIcons.Close,
                         contentDescription = "关闭",
                         onClick = onDismiss,
                         size = 38.dp,
@@ -182,7 +190,7 @@ fun DayPickerSheet(
                         textAlign = TextAlign.Center
                     )
                     NexioIconButton(
-                        icon = Icons.Rounded.Check,
+                        icon = NexioIcons.Check,
                         contentDescription = "确定",
                         onClick = { onConfirm(selected) },
                         size = 38.dp,
@@ -211,18 +219,18 @@ fun DayPickerSheet(
                         )
                         Spacer(Modifier.weight(1f))
                         Icon(
-                            Icons.Rounded.ChevronLeft, contentDescription = "上个月", tint = colors.textSecondary,
+                            NexioIcons.ChevronLeft, contentDescription = "上个月", tint = colors.textSecondary,
                             modifier = Modifier
                                 .size(32.dp)
-                                .clip(CircleShape)
+                                .clip(NexioCapsuleShape)
                                 .clickable { monthOffset-- }
                         )
                         Spacer(Modifier.width(8.dp))
                         Icon(
-                            Icons.Rounded.ChevronRight, contentDescription = "下个月", tint = colors.textSecondary,
+                            NexioIcons.ChevronRight, contentDescription = "下个月", tint = colors.textSecondary,
                             modifier = Modifier
                                 .size(32.dp)
-                                .clip(CircleShape)
+                                .clip(NexioCapsuleShape)
                                 .clickable { monthOffset++ }
                         )
                     }
@@ -231,7 +239,7 @@ fun DayPickerSheet(
                     Row(modifier = Modifier.fillMaxWidth()) {
                         listOf("一", "二", "三", "四", "五", "六", "日").forEach {
                             Text(
-                                it, color = colors.textTertiary, fontSize = 12.sp, textAlign = TextAlign.Center,
+                                it, color = colors.textTertiary, fontSize = NexioTheme.textStyles.caption.fontSize, textAlign = TextAlign.Center,
                                 modifier = Modifier.weight(1f)
                             )
                         }
@@ -263,11 +271,11 @@ fun DayPickerSheet(
                                                 scaleX = cellScale
                                                 scaleY = cellScale
                                             }
-                                            .clip(CircleShape)
+                                            .clip(NexioCapsuleShape)
                                             .background(cellBg)
                                             .then(
                                                 if (isToday && !isSelected) {
-                                                    Modifier.border(1.dp, colors.accent, CircleShape)
+                                                    Modifier.border(1.dp, colors.accent, NexioCapsuleShape)
                                                 } else Modifier
                                             )
                                             .clickable(
@@ -279,7 +287,7 @@ fun DayPickerSheet(
                                         Text(
                                             text = day.toString(),
                                             color = cellText,
-                                            fontSize = 14.sp,
+                                            fontSize = NexioTheme.textStyles.body2.fontSize,
                                             fontWeight = if (isToday || isSelected) FontWeight.Bold else FontWeight.Normal
                                         )
                                     }
@@ -348,7 +356,7 @@ private fun HeaderCircle(
     Box(
         modifier = Modifier
             .size(40.dp)
-            .clip(CircleShape)
+            .clip(NexioCapsuleShape)
             .clickable { onClick() },
         contentAlignment = Alignment.Center
     ) {

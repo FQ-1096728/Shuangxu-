@@ -1,15 +1,9 @@
 package com.shuangxu.todo.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -29,12 +23,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.ChevronRight
-import androidx.compose.material.icons.rounded.PushPin
+import com.shuangxu.todo.ui.nexioui.NexioCapsuleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -55,13 +44,19 @@ import androidx.compose.ui.unit.dp
 import com.shuangxu.todo.data.Todo
 import com.shuangxu.todo.ui.theme.LocalReduceMotion
 import com.shuangxu.todo.ui.theme.LocalShuangxuColors
+import com.shuangxu.todo.ui.theme.MiuixMotion
+import com.shuangxu.todo.ui.theme.MiuixPopupMotion
 import com.shuangxu.todo.ui.theme.animateNexioColor
+import com.shuangxu.todo.ui.theme.miuixMorphEnter
+import com.shuangxu.todo.ui.theme.miuixMorphExit
 import com.shuangxu.todo.ui.theme.rememberNexioPressScale
 import com.shuangxu.todo.util.formatChineseTime
 import com.shuangxu.todo.util.formatDueTime
 import com.shuangxu.todo.util.formatShortDate
 import com.shuangxu.todo.util.formatSpanRange
 import kotlinx.coroutines.delay
+import com.shuangxu.todo.ui.theme.NexioIcons
+import com.shuangxu.todo.ui.nexioui.NexioCornerShape
 
 /**
  * 小米官方风格的待办卡片：纯色深灰圆角分组卡片。
@@ -88,7 +83,7 @@ fun TodoItemCard(
 ) {
     val colors = LocalShuangxuColors.current
     val reduceMotion = LocalReduceMotion.current
-    val shape = RoundedCornerShape(16.dp)
+    val shape = NexioCornerShape(16.dp)
     val priorityColor = when (todo.priority) {
         0 -> colors.priorityHigh
         1 -> colors.priorityMedium
@@ -99,8 +94,7 @@ fun TodoItemCard(
     val headerInteraction = remember { MutableInteractionSource() }
     val cardPressScale = rememberNexioPressScale(headerInteraction, pressedScale = 0.992f)
     val expandedBorder by animateNexioColor(
-        targetValue = if (expanded) colors.accent.copy(alpha = 0.22f) else Color.Transparent,
-        durationMillis = 180
+        targetValue = if (expanded) colors.accent.copy(alpha = 0.22f) else Color.Transparent
     )
     val titleColor by animateNexioColor(
         targetValue = if (todo.done) colors.miTextSecondary else colors.miTextPrimary
@@ -152,7 +146,7 @@ fun TodoItemCard(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         if (todo.pinned) {
                             Icon(
-                                Icons.Rounded.PushPin,
+                                NexioIcons.PushPin,
                                 contentDescription = "置顶",
                                 tint = colors.accent,
                                 modifier = Modifier.size(13.dp)
@@ -199,7 +193,7 @@ fun TodoItemCard(
                                     style = MaterialTheme.typography.labelMedium,
                                     color = colors.miTextSecondary,
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(8.dp))
+                                        .clip(NexioCornerShape(8.dp))
                                         .background(colors.miCardAlt)
                                         .padding(horizontal = 7.dp, vertical = 2.dp)
                                 )
@@ -211,15 +205,14 @@ fun TodoItemCard(
 
                 Spacer(Modifier.width(6.dp))
 
-                // 朝右的箭头展开后转向下，是「还能展开」的唯一提示，比加一行文字省地方
+                // 箭头与展开内容共用 miuix popupMorph 弹簧（0.82 / 0.33s），同时落位
                 val rotation by animateFloatAsState(
                     targetValue = if (expanded) 90f else 0f,
-                    animationSpec = if (reduceMotion) spring(stiffness = 20000f)
-                    else spring(dampingRatio = 0.82f, stiffness = 640f),
-                    label = "chevron-rotate"
+                    animationSpec = if (reduceMotion) snap() else MiuixPopupMotion.morph(),
+                    label = "miuix-chevron-rotate"
                 )
                 Icon(
-                    imageVector = Icons.Rounded.ChevronRight,
+                    imageVector = NexioIcons.ChevronRight,
                     contentDescription = if (expanded) "收起详情" else "展开详情",
                     tint = chevronTint,
                     modifier = Modifier
@@ -230,16 +223,8 @@ fun TodoItemCard(
 
             AnimatedVisibility(
                 visible = expanded,
-                enter = if (reduceMotion) EnterTransition.None
-                else expandVertically(
-                    animationSpec = spring(dampingRatio = 0.86f, stiffness = 520f),
-                    expandFrom = Alignment.Top
-                ) + fadeIn(animationSpec = tween(durationMillis = 170)),
-                exit = if (reduceMotion) ExitTransition.None
-                else shrinkVertically(
-                    animationSpec = spring(dampingRatio = 1f, stiffness = 720f),
-                    shrinkTowards = Alignment.Top
-                ) + fadeOut(animationSpec = tween(durationMillis = 120))
+                enter = miuixMorphEnter(reduceMotion),
+                exit = miuixMorphExit(reduceMotion)
             ) {
                 TodoDetailContent(
                     todo = todo,
@@ -259,22 +244,18 @@ fun TodoItemCard(
 @Composable
 private fun CompleteButton(todo: Todo, priorityColor: Color, onToggle: () -> Unit) {
     val colors = LocalShuangxuColors.current
+    val reduceMotion = LocalReduceMotion.current
     val habit = todo.isHabit
     val checked = if (habit) todo.isCheckedInToday else todo.done
-    val shape: Shape = if (habit) CircleShape else RoundedCornerShape(13.dp)
+    val shape: Shape = if (habit) NexioCapsuleShape else NexioCornerShape(13.dp)
 
     val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val pressScale by animateFloatAsState(
-        targetValue = if (pressed) 0.9f else 1f,
-        animationSpec = spring(dampingRatio = 1f, stiffness = 1600f),
-        label = "complete-press"
-    )
-    // 勾上/取消时轻微弹一下，让「确实生效了」有可感知的反馈
+    // miuix pressDown / pressUp 按压；勾选切换走 GlassMotion.scaleIn 弹性落位
+    val pressScale = rememberNexioPressScale(interaction, pressedScale = 0.9f)
     val settleScale by animateFloatAsState(
         targetValue = if (checked) 1f else 0.94f,
-        animationSpec = spring(dampingRatio = 0.55f, stiffness = 900f),
-        label = "complete-settle"
+        animationSpec = if (reduceMotion) snap() else MiuixMotion.scaleIn(),
+        label = "miuix-complete-settle"
     )
 
     val fill by animateNexioColor(
@@ -282,22 +263,19 @@ private fun CompleteButton(todo: Todo, priorityColor: Color, onToggle: () -> Uni
             habit && !checked -> Color.Transparent
             checked -> colors.accent
             else -> priorityColor
-        },
-        durationMillis = 200
+        }
     )
     val glyph by animateNexioColor(
         targetValue = when {
             checked -> Color.White
             habit -> colors.accent.copy(alpha = 0.5f)
             else -> Color.White.copy(alpha = 0.92f)
-        },
-        durationMillis = 200
+        }
     )
     val checkScale by animateFloatAsState(
         targetValue = if (checked) 1f else 0.86f,
-        animationSpec = if (LocalReduceMotion.current) spring(stiffness = 20000f)
-        else spring(dampingRatio = 0.58f, stiffness = 760f),
-        label = "complete-check-pop"
+        animationSpec = if (reduceMotion) snap() else MiuixMotion.scaleIn(),
+        label = "miuix-complete-check-pop"
     )
 
     Box(
@@ -321,7 +299,7 @@ private fun CompleteButton(todo: Todo, priorityColor: Color, onToggle: () -> Uni
         contentAlignment = Alignment.Center
     ) {
         Icon(
-            imageVector = Icons.Rounded.Check,
+            imageVector = NexioIcons.Check,
             contentDescription = when {
                 habit && checked -> "取消今日打卡"
                 habit -> "今日打卡"
@@ -367,7 +345,7 @@ private fun KindBadge(text: String) {
         color = colors.accent,
         fontWeight = FontWeight.Medium,
         modifier = Modifier
-            .clip(RoundedCornerShape(6.dp))
+            .clip(NexioCornerShape(6.dp))
             .background(colors.accentSoft)
             .padding(horizontal = 6.dp, vertical = 1.dp)
     )
@@ -432,9 +410,8 @@ private fun LongTermMeta(todo: Todo) {
     // 进度推进与颜色切换做平滑过渡，不直接把宽度硬跳
     val progress by animateFloatAsState(
         targetValue = todo.spanProgress.coerceIn(0f, 1f),
-        animationSpec = if (reduceMotion) spring(stiffness = 20000f)
-        else spring(dampingRatio = 0.92f, stiffness = 260f),
-        label = "span-progress"
+        animationSpec = if (reduceMotion) snap() else MiuixMotion.sliderSettling(),
+        label = "miuix-span-progress"
     )
     val barColor by animateNexioColor(
         targetValue = if (todo.isSpanOverdue) colors.danger else colors.accent
@@ -475,14 +452,14 @@ private fun LongTermMeta(todo: Todo) {
         modifier = Modifier
             .fillMaxWidth()
             .height(4.dp)
-            .clip(RoundedCornerShape(2.dp))
+            .clip(NexioCornerShape(2.dp))
             .background(colors.miCardAlt)
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth(progress)
                 .fillMaxHeight()
-                .clip(RoundedCornerShape(2.dp))
+                .clip(NexioCornerShape(2.dp))
                 .background(barColor)
         )
     }

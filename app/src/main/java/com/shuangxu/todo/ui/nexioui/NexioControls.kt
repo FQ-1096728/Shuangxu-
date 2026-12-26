@@ -3,7 +3,6 @@ package com.shuangxu.todo.ui.nexioui
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
@@ -21,7 +20,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -49,9 +47,11 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.shuangxu.todo.ui.theme.LocalReduceMotion
 import com.shuangxu.todo.ui.theme.LocalShuangxuColors
+import com.shuangxu.todo.ui.theme.MiuixMotion
 import com.shuangxu.todo.ui.theme.animateNexioColor
 import com.shuangxu.todo.ui.theme.rememberNexioPressScale
 import kotlin.math.roundToInt
+import com.shuangxu.todo.ui.theme.NexioPalette
 
 /**
  * NexioUI 风格按钮 / 胶囊 / 分段控件 / 图标按钮。
@@ -186,7 +186,7 @@ fun NexioIconButton(
                 scaleX = scale
                 scaleY = scale
             }
-            .clip(CircleShape)
+            .clip(NexioCapsuleShape)
             .background(containerColor)
             .clickable(
                 enabled = enabled,
@@ -302,7 +302,7 @@ fun NexioSegmentedControl(
     val inset = 3.dp
     val trackShape = rememberNexioShape(cornerRadius)
     val pillShape = rememberNexioShape((cornerRadius - inset).coerceAtLeast(0.dp))
-    val pillColor = if (colors.isDark) Color(0xFF3A3A3C) else Color.White
+    val pillColor = if (colors.isDark) NexioPalette.PillTrackDark else Color.White
     val activeText = if (colors.isDark) Color.White else colors.accent
     val inactiveText = colors.textSecondary
 
@@ -321,9 +321,10 @@ fun NexioSegmentedControl(
             pillPos.snapTo(if (selectedIndex in options.indices) target else insetPx)
             placed = true
         } else {
+            // miuix `GlassMotion.default`：分段控件选中滑块弹簧（0.95 / 0.35s）
             pillPos.animateTo(
                 targetValue = if (selectedIndex in options.indices) target else insetPx,
-                animationSpec = if (reduceMotion) snap() else spring(dampingRatio = 0.78f, stiffness = 520f)
+                animationSpec = if (reduceMotion) snap() else MiuixMotion.default()
             )
         }
     }
@@ -390,7 +391,7 @@ fun NexioSegmentedControl(
                         Box(
                             modifier = Modifier
                                 .size(7.dp)
-                                .clip(CircleShape)
+                                .clip(NexioCapsuleShape)
                                 .background(segment.dotColor)
                         )
                         Spacer(Modifier.width(5.dp))
@@ -436,8 +437,9 @@ fun NexioProgressBar(
     val reduceMotion = LocalReduceMotion.current
     val animated by animateFloatAsState(
         targetValue = progress.coerceIn(0f, 1f),
-        animationSpec = if (reduceMotion) snap() else spring(dampingRatio = 0.92f, stiffness = 260f),
-        label = "nexio-progress"
+        // miuix `Slider` 的落位弹簧（SettlingProgressAnimationSpec，0.96 / 322）
+        animationSpec = if (reduceMotion) snap() else MiuixMotion.sliderSettling(),
+        label = "miuix-progress"
     )
     val shape = rememberNexioShape(height / 2)
     Box(

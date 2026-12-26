@@ -3,11 +3,7 @@ package com.shuangxu.todo.ui.screens
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.core.snap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -26,12 +22,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ChevronLeft
-import androidx.compose.material.icons.rounded.ChevronRight
-import androidx.compose.material.icons.rounded.ExpandMore
+import com.shuangxu.todo.ui.nexioui.NexioCapsuleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -60,12 +51,19 @@ import com.shuangxu.todo.data.Todo
 import com.shuangxu.todo.ui.components.MiCard
 import com.shuangxu.todo.ui.theme.LocalCornerRadius
 import com.shuangxu.todo.ui.theme.LocalReduceMotion
+import com.shuangxu.todo.ui.theme.MiuixMotion
+import com.shuangxu.todo.ui.theme.MiuixPopupMotion
+import com.shuangxu.todo.ui.theme.miuixMorphEnter
+import com.shuangxu.todo.ui.theme.miuixMorphExit
 import com.shuangxu.todo.ui.theme.LocalShuangxuColors
 import com.shuangxu.todo.ui.theme.animateNexioColor
 import com.shuangxu.todo.ui.theme.rememberNexioPressScale
 import com.shuangxu.todo.ui.util.rememberListBottomInset
 import com.shuangxu.todo.util.startOfDay
 import java.util.Calendar
+import com.shuangxu.todo.ui.theme.NexioIcons
+import com.shuangxu.todo.ui.nexioui.NexioCornerShape
+import com.shuangxu.todo.ui.theme.NexioTheme
 
 @Composable
 fun CalendarScreen(
@@ -224,14 +222,8 @@ fun CalendarScreen(
                 // 月历网格：收起时整块高度归零，列表顶上来
                 AnimatedVisibility(
                     visible = !collapsed,
-                    enter = expandVertically(
-                        animationSpec = tween(if (reduceMotion) 0 else 240),
-                        expandFrom = Alignment.Top
-                    ) + fadeIn(animationSpec = tween(if (reduceMotion) 0 else 160)),
-                    exit = shrinkVertically(
-                        animationSpec = tween(if (reduceMotion) 0 else 200),
-                        shrinkTowards = Alignment.Top
-                    ) + fadeOut(animationSpec = tween(if (reduceMotion) 0 else 120))
+                    enter = miuixMorphEnter(reduceMotion),
+                    exit = miuixMorphExit(reduceMotion)
                 ) {
                     Column {
                         Spacer(Modifier.height(10.dp))
@@ -288,7 +280,7 @@ private fun CalendarMonthGrid(
                 Text(
                     text = it,
                     color = colors.textTertiary,
-                    fontSize = 12.sp,
+                    fontSize = NexioTheme.textStyles.caption.fontSize,
                     fontWeight = FontWeight.Medium,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.weight(1f)
@@ -319,20 +311,17 @@ private fun CalendarMonthGrid(
                                 isSelected -> colors.accent
                                 isToday -> colors.accentSoft
                                 else -> Color.Transparent
-                            },
-                            durationMillis = 180
+                            }
                         )
                         val dayColor by animateNexioColor(
                             targetValue = when {
                                 isSelected -> Color.White
                                 isToday -> colors.accent
                                 else -> colors.textPrimary
-                            },
-                            durationMillis = 180
+                            }
                         )
                         val dotColor by animateNexioColor(
-                            targetValue = if (isSelected) Color.White else colors.accent,
-                            durationMillis = 180
+                            targetValue = if (isSelected) Color.White else colors.accent
                         )
                         Box(
                             modifier = Modifier
@@ -343,7 +332,7 @@ private fun CalendarMonthGrid(
                                     scaleX = pressScale
                                     scaleY = pressScale
                                 }
-                                .clip(RoundedCornerShape(12.dp))
+                                .clip(NexioCornerShape(12.dp))
                                 .background(cellBg)
                                 .clickable(
                                     interactionSource = interaction,
@@ -355,13 +344,13 @@ private fun CalendarMonthGrid(
                                 Text(
                                     text = day.toString(),
                                     color = dayColor,
-                                    fontSize = 14.sp,
+                                    fontSize = NexioTheme.textStyles.body2.fontSize,
                                     fontWeight = if (isToday || isSelected) FontWeight.SemiBold else FontWeight.Normal
                                 )
                                 if (hasTodo) {
                                     Spacer(Modifier.height(2.dp))
                                     Box(
-                                        Modifier.size(4.dp).clip(CircleShape)
+                                        Modifier.size(4.dp).clip(NexioCapsuleShape)
                                             .background(dotColor)
                                     )
                                 }
@@ -405,8 +394,8 @@ private fun CalendarHeader(
     val colors = LocalShuangxuColors.current
     val arrowRotation by animateFloatAsState(
         targetValue = if (collapsed) 0f else 180f,
-        animationSpec = tween(if (reduceMotion) 0 else 220),
-        label = "calendarToggle"
+        animationSpec = if (reduceMotion) snap() else MiuixPopupMotion.morph(),
+        label = "miuix-calendar-toggle"
     )
 
     MiCard(modifier = Modifier.fillMaxWidth(), radius = 20.dp) {
@@ -416,7 +405,7 @@ private fun CalendarHeader(
         ) {
             IconButton(onClick = onPrevMonth, modifier = Modifier.size(40.dp)) {
                 Icon(
-                    Icons.Rounded.ChevronLeft,
+                    NexioIcons.ChevronLeft,
                     contentDescription = "上个月",
                     tint = colors.textSecondary,
                     modifier = Modifier.size(20.dp)
@@ -427,14 +416,14 @@ private fun CalendarHeader(
                 modifier = Modifier
                     .weight(1f)
                     .height(36.dp)
-                    .clip(RoundedCornerShape(10.dp))
+                    .clip(NexioCornerShape(10.dp))
                     .then(if (toggleEnabled) Modifier.clickable(onClick = onToggle) else Modifier),
                 contentAlignment = Alignment.Center
             ) {
                 Crossfade(
                     targetState = if (collapsed) dateTitle else monthTitle,
-                    animationSpec = tween(if (reduceMotion) 0 else 160),
-                    label = "calendarTitle"
+                    animationSpec = if (reduceMotion) snap() else MiuixMotion.navContent(),
+                    label = "miuix-calendar-title"
                 ) { title ->
                     Text(
                         text = title,
@@ -450,7 +439,7 @@ private fun CalendarHeader(
 
             IconButton(onClick = onNextMonth, modifier = Modifier.size(40.dp)) {
                 Icon(
-                    Icons.Rounded.ChevronRight,
+                    NexioIcons.ChevronRight,
                     contentDescription = "下个月",
                     tint = colors.textSecondary,
                     modifier = Modifier.size(20.dp)
@@ -467,7 +456,7 @@ private fun CalendarHeader(
                             scaleY = toggleScale
                         }
                         .size(34.dp)
-                        .clip(CircleShape)
+                        .clip(NexioCapsuleShape)
                         .background(colors.accentSoft)
                         .clickable(
                             interactionSource = toggleInteraction,
@@ -476,7 +465,7 @@ private fun CalendarHeader(
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.ExpandMore,
+                        imageVector = NexioIcons.ExpandMore,
                         contentDescription = if (collapsed) "展开日历" else "收起日历",
                         tint = colors.accent,
                         modifier = Modifier.size(22.dp).rotate(arrowRotation)

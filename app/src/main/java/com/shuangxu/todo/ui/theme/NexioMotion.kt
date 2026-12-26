@@ -2,13 +2,9 @@ package com.shuangxu.todo.ui.theme
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.SpringSpec
-import androidx.compose.animation.core.TweenSpec
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Indication
 import androidx.compose.foundation.IndicationNodeFactory
@@ -32,53 +28,13 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 /**
- * Nexio 动效语汇（v1.4.0 视觉与动画重做）。
- *
- * 参考 NexioSchedule（NexioUI / HyperOS）的动效特征：
- * - 按压反馈不是 M3 水波纹，而是**整块淡色覆盖**（[rememberNexioIndication]）；
- * - 状态切换统一用高阻尼弹簧，避免生硬的线性切换；
- * - 所有时长/曲线集中在这里，界面各处口径一致，也方便「减弱动态效果」统一降级。
- */
-object NexioMotion {
-    /** 标准状态切换：轻微回弹 */
-    val springStandard: SpringSpec<Float> = spring(dampingRatio = 0.86f, stiffness = 520f)
-
-    /** 轻盈落位：无回弹 */
-    val springGentle: SpringSpec<Float> = spring(dampingRatio = 1f, stiffness = 420f)
-
-    /** 快速跟手：按压缩放、小控件 */
-    val springSnappy: SpringSpec<Float> = spring(dampingRatio = 0.9f, stiffness = 900f)
-
-    /** 选中强调：略微过冲后收回 */
-    val springEmphasized: SpringSpec<Float> = spring(dampingRatio = 0.72f, stiffness = 540f)
-
-    val tweenFast: TweenSpec<Float> = tween(durationMillis = 140, easing = FastOutSlowInEasing)
-    val tweenMedium: TweenSpec<Float> = tween(durationMillis = 220, easing = FastOutSlowInEasing)
-    val tweenSlow: TweenSpec<Float> = tween(durationMillis = 320, easing = FastOutSlowInEasing)
-}
-
-/**
- * NexioUI OobeEasings 的常用几条缓出曲线（文档 15.3）。
- * 用于入场 / 展开这类「从快到慢」的过渡，和弹簧搭配出 HyperOS 的节奏。
- */
-object NexioEasing {
-    val CubicOut = CubicBezierEasing(0.215f, 0.61f, 0.355f, 1f)
-    val QuartOut = CubicBezierEasing(0.165f, 0.84f, 0.44f, 1f)
-    val FifthOut = CubicBezierEasing(0.23f, 1f, 0.32f, 1f)
-    val SineOut = CubicBezierEasing(0.39f, 0.575f, 0.565f, 1f)
-    val Overshoot = CubicBezierEasing(0.34f, 1.56f, 0.64f, 1f)
-}
-
-/**
- * Nexio 按压指示（Modifier.Node 实现，替代旧版 IndicationInstance）：
- * 整块淡色覆盖在控件范围内，不使用 M3 水波纹扩散。
- *
- * - 按压：一层低透明度中性色（浅色 7% 黑 / 深色 10% 白）；
- * - 悬停（鼠标 / 触控笔）：更淡的一层（55% 强度）；
- * - 聚焦（键盘导航）：强调色淡染，帮助定位；
- * - 透明度的进出走短 tween；系统开启「减弱动态效果」时直接切换。
- *
- * 圆角由调用方的 `clip(shape)` 负责裁剪，因此圆角卡片、胶囊内也能得到一致的覆盖形状。
+ * 交互反馈层的 miuix 动效实现：
+ * - [rememberNexioIndication]：按压 / 悬停 / 聚焦淡色覆盖，弹簧取自 miuix `MiuixIndication`
+ *   （按下 0.99/0.15s、松手 0.99/0.30s，悬停 1.0/0.6s 进入、0.96/0.2s 离开），
+ *   按压 / 悬停透明度增量对齐 miuix（浅色黑 20/255、深色白 36/255 等）；
+ * - [rememberNexioPressScale]：按压缩放统一使用 miuix `GlassMotion.pressDown / pressUp`；
+ * - [animateNexioColor]：状态颜色统一走 miuix `GlassMotion.navContent` 的 150ms
+ *   `CubicBezierEasing(0.33, 0, 0.67, 1)`。
  */
 private class NexioIndicationNodeFactory(
     private val pressColor: Color,
@@ -118,6 +74,12 @@ private class NexioIndicationNode(
     private var focused = false
     private var animJob: Job? = null
 
+    // miuix MiuixIndication：按下 / 松手与悬停各有独立弹簧
+    private val pressEnterSpring: SpringSpec<Float> = MiuixMotion.pressDown()
+    private val pressExitSpring: SpringSpec<Float> = MiuixMotion.pressUp()
+    private val hoverEnterSpring: SpringSpec<Float> = folmeSpring(damping = 1.0f, response = 0.6f)
+    private val hoverExitSpring: SpringSpec<Float> = folmeSpring(damping = 0.96f, response = 0.2f)
+
     override fun onAttach() {
         coroutineScope.launch {
             interactionSource.interactions.collect { interaction ->
@@ -149,12 +111,16 @@ private class NexioIndicationNode(
                 else -> hoverColor
             }
         }
+        val spring: SpringSpec<Float> = when {
+            pressed -> pressEnterSpring
+            focused || hovered -> hoverEnterSpring
+            else -> hoverExitSpring
+        }
         animJob?.cancel()
         animJob = coroutineScope.launch {
             progress.animateTo(
                 targetValue = target,
-                animationSpec = if (reduceMotion) snap()
-                else tween(durationMillis = if (target > 0f) 90 else 160, easing = FastOutSlowInEasing)
+                animationSpec = if (reduceMotion) snap() else spring
             ) {
                 this@NexioIndicationNode.invalidateDraw()
             }
@@ -177,47 +143,52 @@ fun rememberNexioIndication(): Indication {
     val reduceMotion = LocalReduceMotion.current
     return remember(colors, reduceMotion) {
         NexioIndicationNodeFactory(
-            pressColor = if (colors.isDark) Color.White.copy(alpha = 0.10f) else Color.Black.copy(alpha = 0.07f),
-            hoverColor = if (colors.isDark) Color.White.copy(alpha = 0.06f) else Color.Black.copy(alpha = 0.04f),
-            focusColor = colors.accent.copy(alpha = 0.12f),
+            pressColor = if (colors.isDark) Color.White.copy(alpha = 36f / 255f) else Color.Black.copy(alpha = 20f / 255f),
+            hoverColor = if (colors.isDark) Color.White.copy(alpha = 0.06f) else Color.Black.copy(alpha = 0.08f),
+            focusColor = colors.accent.copy(alpha = 0.10f),
             reduceMotion = reduceMotion
         )
     }
 }
 
 /**
- * 统一的按压缩放：按下时缩小到 [pressedScale]，松手弹回。
- * 只写 graphicsLayer 的 scale，不触发重新布局；减弱动态时瞬时切换。
+ * 统一的按压缩放：按下走 miuix `GlassMotion.pressDown`（0.99 / 0.15s），
+ * 松手走 `pressUp`（0.99 / 0.30s）回弹；减弱动态时瞬时切换。
+ * 只写 graphicsLayer 的 scale，不触发重新布局。
  */
 @Composable
 fun rememberNexioPressScale(
     interactionSource: MutableInteractionSource,
-    pressedScale: Float = 0.96f,
+    pressedScale: Float = 0.94f,
     enabled: Boolean = true
 ): Float {
     val pressed by interactionSource.collectIsPressedAsState()
     val reduceMotion = LocalReduceMotion.current
     return animateFloatAsState(
         targetValue = if (enabled && pressed) pressedScale else 1f,
-        animationSpec = if (reduceMotion) snap() else spring(dampingRatio = 1f, stiffness = 1400f),
-        label = "nexio-press-scale"
+        animationSpec = when {
+            reduceMotion -> snap()
+            enabled && pressed -> MiuixMotion.pressDown()
+            else -> MiuixMotion.pressUp()
+        },
+        label = "miuix-press-scale"
     ).value
 }
 
 /**
- * 统一的颜色过渡（选中态、完成态、禁用态等）。
- * 减弱动态时直接切到目标色，避免状态闪烁。
+ * 统一的颜色过渡（选中态、完成态、禁用态等）：
+ * 默认走 miuix `GlassMotion.navContent` 的 150ms 曲线；减弱动态时直接切到目标色。
  */
 @Composable
 fun animateNexioColor(
     targetValue: Color,
-    durationMillis: Int = 180
+    durationMillis: Int = 150
 ): State<Color> {
     val reduceMotion = LocalReduceMotion.current
     return animateColorAsState(
         targetValue = targetValue,
         animationSpec = if (reduceMotion) snap()
-        else tween(durationMillis = durationMillis, easing = FastOutSlowInEasing),
-        label = "nexio-color"
+        else tween(durationMillis = durationMillis, easing = MiuixMotion.NavContentEasing),
+        label = "miuix-color"
     )
 }

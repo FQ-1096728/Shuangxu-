@@ -1,8 +1,9 @@
 package com.shuangxu.todo.ui.components
 
-import androidx.activity.compose.BackHandler
+import com.shuangxu.todo.ui.nexioui.NexioBackHandler
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -20,12 +21,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import com.shuangxu.todo.ui.nexioui.NexioCapsuleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.FiberManualRecord
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -35,18 +32,26 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.shuangxu.todo.ui.theme.LocalReduceMotion
 import com.shuangxu.todo.ui.theme.LocalShuangxuColors
+import com.shuangxu.todo.ui.theme.MiuixDialogMotion
+import com.shuangxu.todo.ui.theme.NexioIcons
+import com.shuangxu.todo.ui.nexioui.NexioCornerShape
+import com.shuangxu.todo.ui.theme.NexioTheme
+import kotlinx.coroutines.launch
 
 /**
  * 更新提醒弹窗。
@@ -79,24 +84,51 @@ fun UpdatePromptDialog(
     val reduceMotion = LocalReduceMotion.current
     val noRipple = remember { MutableInteractionSource() }
 
-    // 入场：先以 0 组合，再拉到 1，否则 animateFloatAsState 初值就是目标值，看不到动画
-    var shown by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { shown = true }
+    // miuix DialogMotion.Default：居中面板从 centeredDialogStartScale 弹簧放大淡入，
+    // 遮罩 300ms 减速淡入；退场 200ms 面板 + 350ms 遮罩，结束后再通知外部卸载。
+    val scope = rememberCoroutineScope()
+    val density = LocalDensity.current
+    val configuration = LocalConfiguration.current
+    val longerSidePx = with(density) {
+        maxOf(configuration.screenWidthDp, configuration.screenHeightDp).dp.toPx()
+    }
+    val startScale = MiuixDialogMotion.centeredStartScale(longerSidePx)
+    val enter = remember { Animatable(0f) }
+    val dim = remember { Animatable(0f) }
+    var closing by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        if (reduceMotion) {
+            enter.snapTo(1f)
+            dim.snapTo(1f)
+        } else {
+            launch { enter.animateTo(1f, MiuixDialogMotion.enter()) }
+            launch { dim.animateTo(1f, MiuixDialogMotion.dimEnter) }
+        }
+    }
+
+    fun closeThen(action: () -> Unit) {
+        if (closing) return
+        closing = true
+        if (reduceMotion) {
+            action()
+            return
+        }
+        scope.launch {
+            launch { dim.animateTo(0f, MiuixDialogMotion.dimExit) }
+            enter.animateTo(0f, MiuixDialogMotion.exit)
+            action()
+        }
+    }
 
     // 返回键等同于右上角关闭：只收本次，不动「今日不再提示」的记录
-    BackHandler { onClose() }
-
-    val enter by animateFloatAsState(
-        targetValue = if (shown) 1f else 0f,
-        animationSpec = if (reduceMotion) spring(stiffness = 10000f) else spring(dampingRatio = 0.86f, stiffness = 420f),
-        label = "promptEnter"
-    )
+    NexioBackHandler { closeThen(onClose) }
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.44f * enter))
-            .clickable(interactionSource = noRipple, indication = null) { onClose() },
+            .background(Color.Black.copy(alpha = 0.44f * dim.value))
+            .clickable(interactionSource = noRipple, indication = null) { closeThen(onClose) },
         contentAlignment = Alignment.Center
     ) {
         Box(
@@ -104,10 +136,11 @@ fun UpdatePromptDialog(
                 .padding(horizontal = 20.dp)
                 .widthIn(max = 400.dp)
                 .graphicsLayer {
-                    val s = 0.94f + 0.06f * enter
+                    val t = enter.value.coerceIn(0f, 1f)
+                    val s = startScale + (1f - startScale) * t
                     scaleX = s
                     scaleY = s
-                    alpha = enter
+                    alpha = t
                 }
                 .clip(com.shuangxu.todo.ui.nexioui.NexioCornerShape(26.dp))
                 .background(colors.miCard)
@@ -120,13 +153,13 @@ fun UpdatePromptDialog(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
+                            .clip(NexioCornerShape(8.dp))
                             .background(colors.accent.copy(alpha = if (colors.isDark) 0.22f else 0.12f))
                             .padding(horizontal = 8.dp, vertical = 4.dp)
                     ) {
                         Text(
                             "发现新版本",
-                            fontSize = 11.sp,
+                            fontSize = NexioTheme.textStyles.footnote2.fontSize,
                             fontWeight = FontWeight.SemiBold,
                             color = colors.accent
                         )
@@ -135,13 +168,13 @@ fun UpdatePromptDialog(
                     Box(
                         modifier = Modifier
                             .size(30.dp)
-                            .clip(CircleShape)
+                            .clip(NexioCapsuleShape)
                             .background(colors.miCardAlt)
-                            .clickable { onClose() },
+                            .clickable { closeThen(onClose) },
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            Icons.Rounded.Close,
+                            NexioIcons.Close,
                             contentDescription = "关闭",
                             tint = colors.miTextSecondary,
                             modifier = Modifier.size(17.dp)
@@ -184,7 +217,7 @@ fun UpdatePromptDialog(
                         lines.forEach { line ->
                             Row(verticalAlignment = Alignment.Top) {
                                 Icon(
-                                    Icons.Rounded.FiberManualRecord,
+                                    NexioIcons.FiberManualRecord,
                                     contentDescription = null,
                                     tint = colors.accent,
                                     modifier = Modifier
@@ -225,7 +258,7 @@ fun UpdatePromptDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(48.dp)
-                        .clip(RoundedCornerShape(16.dp))
+                        .clip(NexioCornerShape(16.dp))
                         .background(colors.accent)
                         .clickable {
                             when {
@@ -249,7 +282,7 @@ fun UpdatePromptDialog(
                     Text(
                         primaryLabel,
                         color = Color.White,
-                        fontSize = 15.sp,
+                        fontSize = NexioTheme.textStyles.field.fontSize,
                         fontWeight = FontWeight.SemiBold
                     )
                 }
@@ -279,8 +312,8 @@ fun UpdatePromptDialog(
                         style = MaterialTheme.typography.bodyMedium,
                         color = colors.miTextSecondary,
                         modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .clickable { onSuppressToday() }
+                            .clip(NexioCornerShape(8.dp))
+                            .clickable { closeThen(onSuppressToday) }
                             .padding(horizontal = 6.dp, vertical = 6.dp)
                     )
                     Text(
@@ -288,8 +321,8 @@ fun UpdatePromptDialog(
                         style = MaterialTheme.typography.bodyMedium,
                         color = colors.miTextSecondary,
                         modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .clickable { onIgnore() }
+                            .clip(NexioCornerShape(8.dp))
+                            .clickable { closeThen(onIgnore) }
                             .padding(horizontal = 6.dp, vertical = 6.dp)
                     )
                 }

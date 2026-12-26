@@ -10,7 +10,6 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -52,6 +51,8 @@ import com.shuangxu.todo.ui.theme.LocalGlassScale
 import com.shuangxu.todo.ui.theme.LocalHighContrast
 import com.shuangxu.todo.ui.theme.LocalReduceTransparency
 import com.shuangxu.todo.ui.theme.LocalShuangxuColors
+import com.shuangxu.todo.ui.nexioui.NexioCornerShape
+import com.shuangxu.todo.ui.theme.NexioPalette
 
 /**
  * 功能层柔光玻璃表面（底部导航胶囊、添加圆钮、顶栏按钮、长按浮窗等浮动操作层）。
@@ -91,15 +92,43 @@ fun AppleGlassSurface(
         isLiveGlassSupported() &&
         !reduceTransparency && !highContrast
 
-    // 按压反馈：pointer-down 即生效，临界阻尼收尾
+    // 按压反馈：miuix `GlassMotion.pressDown / pressUp`（0.99 / 0.15s → 0.99 / 0.30s）
     val fallbackSource = remember { MutableInteractionSource() }
     val source = interactionSource ?: fallbackSource
-    val pressed by source.collectIsPressedAsState()
-    val pressScale by animateFloatAsState(
-        targetValue = if (pressed) 0.96f else 1f,
-        animationSpec = spring(dampingRatio = 1f, stiffness = 1400f),
-        label = "glass-press"
+    val pressScale = com.shuangxu.todo.ui.theme.rememberNexioPressScale(
+        interactionSource = source,
+        pressedScale = 0.96f
     )
+
+    // ① 优先走 HYPEROS_GLASS.md 的框架柔光玻璃（真实 View，系统绘制材质）；
+    //    方法不存在（非小米 / 旧系统）或降低透明度 / 高对比度时跳过，走 ② 自绘 SoftGlass 或 ③ 云母实色。
+    val platformGlass = remember { com.shuangxu.todo.ui.glass.HyperOSGlass.isAvailable() }
+    if (platformGlass && !reduceTransparency && !highContrast) {
+        val density = LocalDensity.current
+        val radiusPx = with(density) { if (capsule) 0f else radius.toPx() }
+        com.shuangxu.todo.ui.glass.HyperOSGlassHost(
+            modifier = modifier
+                .graphicsLayer {
+                    scaleX = pressScale
+                    scaleY = pressScale
+                }
+                .then(
+                    if (glowEnabled) {
+                        Modifier.shadow(
+                            elevation = shadowElevation(if (colors.isDark) 22.dp else 16.dp, scale),
+                            shape = NexioCornerShape(radius),
+                            clip = false,
+                            ambientColor = Color.Black.copy(alpha = if (colors.isDark) 0.42f else 0.14f),
+                            spotColor = Color.Black.copy(alpha = if (colors.isDark) 0.42f else 0.14f)
+                        )
+                    } else Modifier
+                ),
+            cornerRadiusPx = radiusPx,
+            capsule = capsule,
+            content = content
+        )
+        return
+    }
 
     if (glassActive) {
         val activeBackdrop = backdrop!!
@@ -151,12 +180,12 @@ fun AppleGlassSurface(
     }
 
     // ---- 回退：静态云母 / 高对比度实色（无采样源或系统不支持 RenderEffect） ----
-    val shape = RoundedCornerShape(radius)
+    val shape = NexioCornerShape(radius)
     val surfaceTint = when {
         highContrast && colors.isDark -> Color.Black
         highContrast -> Color.White
-        colors.isDark -> Color(0xFF242424)
-        else -> Color(0xFFF8F8FA)
+        colors.isDark -> NexioPalette.GlassSurfaceDark
+        else -> NexioPalette.GlassSurfaceLight
     }
     val hairline = if (colors.isDark) Color.White.copy(alpha = 0.16f) else Color.Black.copy(alpha = 0.07f)
     val innerGlowAlpha = if (colors.isDark) 0.26f else 0.95f

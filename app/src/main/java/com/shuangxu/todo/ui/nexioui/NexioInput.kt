@@ -2,7 +2,6 @@ package com.shuangxu.todo.ui.nexioui
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -26,6 +25,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.shuangxu.todo.ui.theme.LocalShuangxuColors
+import com.shuangxu.todo.ui.theme.MiuixMotion
 
 /**
  * NexioUI TextField（文档 9.1）：16dp 内边距、20dp 连续圆角、灰底容器，
@@ -49,16 +49,17 @@ fun NexioTextField(
     val colors = LocalShuangxuColors.current
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
+    // miuix 状态色过渡：150ms GlassMotion.navContent 曲线
     val focus by animateFloatAsState(
         targetValue = if (focused) 1f else 0f,
-        animationSpec = tween(durationMillis = 180),
-        label = "nexio-field-focus"
+        animationSpec = MiuixMotion.navContent(),
+        label = "miuix-field-focus"
     )
     val shape = rememberNexioShape(cornerRadius)
     val container by animateColorAsState(
         targetValue = lerp(colors.miCardAlt, colors.accentSoft, focus * 0.55f),
-        animationSpec = tween(durationMillis = 180),
-        label = "nexio-field-bg"
+        animationSpec = MiuixMotion.navContent(),
+        label = "miuix-field-bg"
     )
     val borderColor = colors.accent.copy(alpha = focus * 0.85f)
 

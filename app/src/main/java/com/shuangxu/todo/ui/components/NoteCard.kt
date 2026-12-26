@@ -1,15 +1,8 @@
 package com.shuangxu.todo.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.core.snap
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -30,13 +23,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ChevronRight
-import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.automirrored.rounded.Notes
-import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -58,11 +44,16 @@ import androidx.compose.ui.unit.dp
 import com.shuangxu.todo.data.Note
 import com.shuangxu.todo.ui.theme.LocalReduceMotion
 import com.shuangxu.todo.ui.theme.LocalShuangxuColors
+import com.shuangxu.todo.ui.theme.MiuixPopupMotion
 import com.shuangxu.todo.ui.theme.animateNexioColor
+import com.shuangxu.todo.ui.theme.miuixMorphEnter
+import com.shuangxu.todo.ui.theme.miuixMorphExit
 import com.shuangxu.todo.ui.theme.rememberNexioPressScale
 import com.shuangxu.todo.util.formatChineseTime
 import com.shuangxu.todo.util.formatDayLabel
 import kotlinx.coroutines.delay
+import com.shuangxu.todo.ui.theme.NexioIcons
+import com.shuangxu.todo.ui.nexioui.NexioCornerShape
 
 /**
  * 笔记卡片。与待办卡同一套骨架与展开动画，但左侧不是「完成」按钮 ——
@@ -81,15 +72,14 @@ fun NoteCard(
 ) {
     val colors = LocalShuangxuColors.current
     val reduceMotion = LocalReduceMotion.current
-    val shape = RoundedCornerShape(16.dp)
+    val shape = NexioCornerShape(16.dp)
     var confirmDelete by remember { mutableStateOf(false) }
 
     // 与待办卡一致的微交互：卡面轻缩、展开描边与箭头颜色平滑过渡
     val headerInteraction = remember { MutableInteractionSource() }
     val cardPressScale = rememberNexioPressScale(headerInteraction, pressedScale = 0.992f)
     val expandedBorder by animateNexioColor(
-        targetValue = if (expanded) colors.accent.copy(alpha = 0.22f) else Color.Transparent,
-        durationMillis = 180
+        targetValue = if (expanded) colors.accent.copy(alpha = 0.22f) else Color.Transparent
     )
     val chevronTint by animateNexioColor(
         targetValue = if (expanded) colors.accent else colors.miTextSecondary
@@ -129,12 +119,12 @@ fun NoteCard(
                 Box(
                     modifier = Modifier
                         .size(36.dp)
-                        .clip(RoundedCornerShape(11.dp))
+                        .clip(NexioCornerShape(11.dp))
                         .background(colors.accentSoft),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.Notes,
+                        imageVector = NexioIcons.Notes,
                         contentDescription = null,
                         tint = colors.accent,
                         modifier = Modifier.size(18.dp)
@@ -147,7 +137,7 @@ fun NoteCard(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         if (note.pinned) {
                             Icon(
-                                Icons.Rounded.PushPin,
+                                NexioIcons.PushPin,
                                 contentDescription = "已置顶",
                                 tint = colors.accent,
                                 modifier = Modifier.size(13.dp)
@@ -192,7 +182,7 @@ fun NoteCard(
                                     color = colors.miTextSecondary,
                                     modifier = Modifier
                                         .padding(end = 4.dp)
-                                        .clip(RoundedCornerShape(8.dp))
+                                        .clip(NexioCornerShape(8.dp))
                                         .background(colors.miCardAlt)
                                         .padding(horizontal = 7.dp, vertical = 2.dp)
                                 )
@@ -205,12 +195,11 @@ fun NoteCard(
 
                 val rotation by animateFloatAsState(
                     targetValue = if (expanded) 90f else 0f,
-                    animationSpec = if (reduceMotion) spring(stiffness = 20000f)
-                    else spring(dampingRatio = 0.82f, stiffness = 640f),
-                    label = "note-chevron"
+                    animationSpec = if (reduceMotion) snap() else MiuixPopupMotion.morph(),
+                    label = "miuix-note-chevron"
                 )
                 Icon(
-                    imageVector = Icons.Rounded.ChevronRight,
+                    imageVector = NexioIcons.ChevronRight,
                     contentDescription = if (expanded) "收起" else "展开",
                     tint = chevronTint,
                     modifier = Modifier
@@ -221,16 +210,8 @@ fun NoteCard(
 
             AnimatedVisibility(
                 visible = expanded,
-                enter = if (reduceMotion) EnterTransition.None
-                else expandVertically(
-                    animationSpec = spring(dampingRatio = 0.86f, stiffness = 520f),
-                    expandFrom = Alignment.Top
-                ) + fadeIn(animationSpec = tween(durationMillis = 170)),
-                exit = if (reduceMotion) ExitTransition.None
-                else shrinkVertically(
-                    animationSpec = spring(dampingRatio = 1f, stiffness = 720f),
-                    shrinkTowards = Alignment.Top
-                ) + fadeOut(animationSpec = tween(durationMillis = 120))
+                enter = miuixMorphEnter(reduceMotion),
+                exit = miuixMorphExit(reduceMotion)
             ) {
                 NoteDetailContent(
                     note = note,
@@ -311,7 +292,7 @@ private fun NoteDetailContent(
                         style = MaterialTheme.typography.labelMedium,
                         color = colors.miTextSecondary,
                         modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
+                            .clip(NexioCornerShape(8.dp))
                             .background(colors.miCardAlt)
                             .padding(horizontal = 7.dp, vertical = 2.dp)
                     )
@@ -328,7 +309,7 @@ private fun NoteDetailContent(
         Spacer(Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             NoteAction(
-                icon = Icons.Rounded.PushPin,
+                icon = NexioIcons.PushPin,
                 text = if (pinned) "取消置顶" else "置顶",
                 tint = if (pinned) colors.accent else colors.miTextPrimary,
                 background = if (pinned) colors.accentSoft else colors.miCardAlt,
@@ -336,7 +317,7 @@ private fun NoteDetailContent(
                 onClick = onTogglePin
             )
             NoteAction(
-                icon = Icons.Rounded.Edit,
+                icon = NexioIcons.Edit,
                 text = "修改",
                 tint = colors.accent,
                 background = colors.accentSoft,
@@ -344,7 +325,7 @@ private fun NoteDetailContent(
                 onClick = onEdit
             )
             NoteAction(
-                icon = Icons.Rounded.Delete,
+                icon = NexioIcons.Delete,
                 text = "删除",
                 tint = colors.danger,
                 background = colors.danger.copy(alpha = 0.12f),
@@ -365,12 +346,8 @@ private fun NoteAction(
     onClick: () -> Unit
 ) {
     val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.96f else 1f,
-        animationSpec = spring(dampingRatio = 1f, stiffness = 1400f),
-        label = "note-action-press"
-    )
+    // miuix pressDown / pressUp 按压下沉
+    val scale = rememberNexioPressScale(interaction, pressedScale = 0.96f)
     Row(
         modifier = modifier
             .height(38.dp)
@@ -378,7 +355,7 @@ private fun NoteAction(
                 scaleX = scale
                 scaleY = scale
             }
-            .clip(RoundedCornerShape(12.dp))
+            .clip(NexioCornerShape(12.dp))
             .background(background)
             .clickable(interactionSource = interaction, indication = null) { onClick() },
         horizontalArrangement = Arrangement.Center,

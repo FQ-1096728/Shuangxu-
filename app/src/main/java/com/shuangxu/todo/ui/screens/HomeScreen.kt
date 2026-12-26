@@ -1,18 +1,14 @@
 package com.shuangxu.todo.ui.screens
 
-import androidx.activity.compose.BackHandler
+import com.shuangxu.todo.ui.nexioui.NexioBackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -38,16 +34,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.SwapVert
-import androidx.compose.material.icons.rounded.SystemUpdate
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import com.shuangxu.todo.ui.nexioui.NexioCapsuleShape
+import com.shuangxu.todo.ui.nexioui.NexioPopupMenu
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -70,6 +58,7 @@ import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -100,8 +89,12 @@ import com.shuangxu.todo.ui.glass.glassBackdropSource
 import com.shuangxu.todo.ui.glass.rememberGlassBackdrop
 import com.shuangxu.todo.ui.theme.LocalReduceMotion
 import com.shuangxu.todo.ui.theme.LocalShuangxuColors
-import com.shuangxu.todo.ui.theme.NexioMotion
+import com.shuangxu.todo.ui.theme.MiuixMotion
+import com.shuangxu.todo.ui.theme.MiuixNavMotion
+import com.shuangxu.todo.ui.theme.MiuixPopupMotion
 import com.shuangxu.todo.ui.theme.ShuangxuColors
+import com.shuangxu.todo.ui.theme.miuixMorphEnter
+import com.shuangxu.todo.ui.theme.miuixMorphExit
 import com.shuangxu.todo.ui.theme.rememberNexioPressScale
 import com.shuangxu.todo.ui.util.LocalFloatingNavBar
 import com.shuangxu.todo.ui.util.rememberListBottomInset
@@ -111,6 +104,8 @@ import com.shuangxu.todo.viewmodel.TutorialViewModel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import com.shuangxu.todo.ui.theme.NexioIcons
+import com.shuangxu.todo.ui.nexioui.NexioCornerShape
 
 /**
  * 今日页排序方式。
@@ -213,6 +208,8 @@ fun HomeScreen(vm: MainViewModel, addRequests: Int = 0) {
     var selectedPage by remember { mutableStateOf(prefs.navOrder.firstOrNull() ?: Pages.TODAY) }
     var showSettings by remember { mutableStateOf(false) }
     var showAdd by remember { mutableStateOf(false) }
+    /** 当前可见的新建按钮在窗口里的位置：新建面板从它「果冻」弹出 */
+    var addButtonBounds by remember { mutableStateOf<Rect?>(null) }
     var menuTodo by remember { mutableStateOf<Todo?>(null) }
     var editingTodo by remember { mutableStateOf<Todo?>(null) }
     /** 正在编辑的笔记；为 null 且 showAdd 为真时表示新建 */
@@ -262,18 +259,21 @@ fun HomeScreen(vm: MainViewModel, addRequests: Int = 0) {
     var settleJob by remember { mutableStateOf<Job?>(null) }
     val reduceMotion = LocalReduceMotion.current
 
-    fun settleTo(target: Float, onDone: (() -> Unit)? = null) {
+    fun settleTo(target: Float, fromGesture: Boolean = false, onDone: (() -> Unit)? = null) {
         settleJob?.cancel()
         if (reduceMotion) {
             reveal = target
             onDone?.invoke()
             return
         }
+        // miuix-nav：程序化 push / pop 走 500ms NavProgrammaticEasing；
+        // 手势松手走临界阻尼低刚度弹簧（NavDriverSpec），保持速度连续性。
+        val spec = if (fromGesture) MiuixNavMotion.settleSpring else MiuixNavMotion.programmaticTween<Float>()
         settleJob = scope.launch {
             val anim = Animatable(reveal)
             anim.animateTo(
                 targetValue = target,
-                animationSpec = spring(dampingRatio = 0.92f, stiffness = 360f)
+                animationSpec = spec
             ) {
                 reveal = value
                 // 收起时一接近屏外就把设置页移出组合：这样即便动画被下一次点击打断，
@@ -292,14 +292,14 @@ fun HomeScreen(vm: MainViewModel, addRequests: Int = 0) {
         settleTo(1f)
     }
 
-    fun closeSettings() {
+    fun closeSettings(fromGesture: Boolean = false) {
         if (!showSettings) return
-        settleTo(0f) { showSettings = false }
+        settleTo(0f, fromGesture) { showSettings = false }
     }
 
     // 返回键 / 侧边返回：先收浮层，再退设置页，再到「霜记」退回「霜序」，最后才轮到系统退出应用。
     // 之前没有这一层，二级页面按返回会直接 finish() —— 就是「侧边返回总是退出软件」的原因。
-    BackHandler(enabled = showAbout || menuTodo != null || showSettings || notesMode) {
+    NexioBackHandler(enabled = showAbout || menuTodo != null || showSettings || notesMode) {
         when {
             showAbout -> showAbout = false
             menuTodo != null -> menuTodo = null
@@ -386,19 +386,10 @@ fun HomeScreen(vm: MainViewModel, addRequests: Int = 0) {
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer {
-                    // 设置页推进时主页轻微左移 + 缩小 + 起圆角，形成前后层次（iOS push 的视差）
+                    // miuix `NavTransitions.MiuixDefault` 被覆盖页面：向行首视差 25% 宽度 + 轻微 alpha 衰减
                     val p = reveal
-                    translationX = -size.width * 0.06f * p
-                    val s = 1f - 0.045f * p
-                    scaleX = s
-                    scaleY = s
-                    transformOrigin = TransformOrigin(0.5f, 0.5f)
-                    if (p > 0.001f) {
-                        shape = RoundedCornerShape((22f * p).dp)
-                        clip = true
-                    } else {
-                        clip = false
-                    }
+                    translationX = -size.width * MiuixNavMotion.CoveredParallaxFraction * p
+                    alpha = 1f - MiuixNavMotion.CoveredAlphaFalloff * p
                 }
                 // 背景是纯色底面：不再铺径向光晕 / 渐变 / 颗粒，玻璃的层次全靠描边、高光与投影
                 .then(if (menuTodo != null || promptOn || showAdd) Modifier.blur(if (promptOn) 18.dp else 14.dp) else Modifier)
@@ -421,6 +412,7 @@ fun HomeScreen(vm: MainViewModel, addRequests: Int = 0) {
                         onSelect = { selectPage(it) },
                         onAdd = { addNewTodo() },
                         hapticEnabled = prefs.hapticFeedback,
+                        onAddBounds = { addButtonBounds = it },
                         modifier = Modifier.padding(top = chromeInset)
                     )
                 }
@@ -506,6 +498,7 @@ fun HomeScreen(vm: MainViewModel, addRequests: Int = 0) {
                         onAdd = { addNewTodo() },
                         hapticEnabled = prefs.hapticFeedback,
                         backdrop = backdrop,
+                        onAddBounds = { addButtonBounds = it },
                         modifier = Modifier.align(Alignment.BottomCenter)
                     )
                 }
@@ -535,6 +528,7 @@ fun HomeScreen(vm: MainViewModel, addRequests: Int = 0) {
                             startInNoteMode = true
                             showAdd = true
                         },
+                        onAddBounds = { addButtonBounds = it },
                         topInset = chromeInset,
                         modifier = Modifier.fillMaxSize()
                     )
@@ -570,10 +564,8 @@ fun HomeScreen(vm: MainViewModel, addRequests: Int = 0) {
                             // 自动检查到新版时的一行提示；点开是弹窗，点「稍后」就不再出现，直到下次手动检查
                             AnimatedVisibility(
                                 visible = updateState.showBanner,
-                                enter = expandVertically(animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing)) +
-                                    fadeIn(animationSpec = NexioMotion.tweenMedium),
-                                exit = shrinkVertically(animationSpec = tween(durationMillis = 140, easing = FastOutSlowInEasing)) +
-                                    fadeOut(animationSpec = NexioMotion.tweenFast)
+                                enter = miuixMorphEnter(reduceMotion),
+                                exit = miuixMorphExit(reduceMotion)
                             ) {
                                 UpdateBanner(
                                     version = updateState.info?.versionName.orEmpty(),
@@ -647,10 +639,7 @@ fun HomeScreen(vm: MainViewModel, addRequests: Int = 0) {
                     modifier = Modifier
                         .fillMaxSize()
                         .clip(
-                            RoundedCornerShape(
-                                topStart = (26f * pushed).dp,
-                                bottomStart = (26f * pushed).dp
-                            )
+                            NexioCornerShape(topStart = (26f * pushed).dp, topEnd = 0.dp, bottomEnd = 0.dp, bottomStart = (26f * pushed).dp)
                         )
                 ) {
                     SettingsScreen(
@@ -678,10 +667,10 @@ fun HomeScreen(vm: MainViewModel, addRequests: Int = 0) {
                                 reveal = (reveal - dragAmount / widthPx).coerceIn(0f, 1f)
                             },
                             onDragEnd = {
-                                if (reveal < 0.72f) closeSettings() else settleTo(1f)
+                                if (reveal < 0.72f) closeSettings(fromGesture = true) else settleTo(1f, fromGesture = true)
                             },
                             onDragCancel = {
-                                if (reveal < 0.72f) closeSettings() else settleTo(1f)
+                                if (reveal < 0.72f) closeSettings(fromGesture = true) else settleTo(1f, fromGesture = true)
                             }
                         )
                     }
@@ -693,6 +682,7 @@ fun HomeScreen(vm: MainViewModel, addRequests: Int = 0) {
                 initial = editingTodo,
                 initialNote = editingNote,
                 startInNote = startInNoteMode,
+                addOrigin = addButtonBounds,
                 customTags = prefs.customTags,
                 onAddCustomTag = vm::addCustomTag,
                 onDismiss = { closeAddPanel() },
@@ -794,10 +784,11 @@ fun HomeScreen(vm: MainViewModel, addRequests: Int = 0) {
         AnimatedVisibility(
             visible = showAbout,
             modifier = Modifier.then(if (promptOn) Modifier.blur(18.dp) else Modifier),
-            enter = slideInHorizontally(animationSpec = tween(260, easing = FastOutSlowInEasing)) { it } +
-                fadeIn(animationSpec = tween(180)),
-            exit = slideOutHorizontally(animationSpec = tween(220, easing = FastOutSlowInEasing)) { it } +
-                fadeOut(animationSpec = tween(140))
+            // miuix `MiuixDefault`：下一级页面自尾部整屏宽度滑入（500ms NavProgrammaticEasing），无淡入
+            enter = if (reduceMotion) EnterTransition.None
+            else slideInHorizontally(animationSpec = MiuixNavMotion.programmaticTween()) { it },
+            exit = if (reduceMotion) ExitTransition.None
+            else slideOutHorizontally(animationSpec = MiuixNavMotion.programmaticTween()) { it }
         ) {
             AboutScreen(vm = updateVm, onBack = { showAbout = false })
         }
@@ -845,14 +836,14 @@ private fun UpdateBanner(version: String, onOpen: () -> Unit, onDismiss: () -> U
             .fillMaxWidth()
             .padding(horizontal = 20.dp, vertical = 2.dp)
             .height(44.dp)
-            .clip(RoundedCornerShape(14.dp))
+            .clip(NexioCornerShape(14.dp))
             .background(colors.accentSoft)
             .clickable { onOpen() }
             .padding(start = 14.dp, end = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(
-            Icons.Rounded.SystemUpdate,
+            NexioIcons.SystemUpdate,
             contentDescription = null,
             tint = colors.accent,
             modifier = Modifier.size(18.dp)
@@ -873,12 +864,12 @@ private fun UpdateBanner(version: String, onOpen: () -> Unit, onDismiss: () -> U
         Box(
             modifier = Modifier
                 .size(32.dp)
-                .clip(CircleShape)
+                .clip(NexioCapsuleShape)
                 .clickable { onDismiss() },
             contentAlignment = Alignment.Center
         ) {
             Icon(
-                Icons.Rounded.Close,
+                NexioIcons.Close,
                 contentDescription = "稍后",
                 tint = colors.accent.copy(alpha = 0.7f),
                 modifier = Modifier.size(16.dp)
@@ -888,12 +879,11 @@ private fun UpdateBanner(version: String, onOpen: () -> Unit, onDismiss: () -> U
 }
 
 /**
- * 「霜序」/「霜记」场景容器：同一时刻只挂一套视图。
+ * 「霜序」/「霜记」场景容器：同一时刻只挂一套视图（避免双列表 + 双采样源同时绘制的掉帧）。
  *
- * 旧实现用两个 AnimatedVisibility 交叉淡入淡出，切换期间旧页、新页、两个列表与
- * 两个 backdrop 采样源会同时存在，滚动列表全量绘制导致明显掉帧。
- * 现在切换瞬间直接释放旧场景，新场景只做一次 200ms 的轻量 alpha + 位移淡入：
- * 位移走 graphicsLayer（不触发布局），采样源也始终只有一个。
+ * 页面切换直接照搬 miuix `NavTransitions.MiuixDefault` 的进入页：
+ * 新页面从尾部整屏宽度滑入（500ms `NavProgrammaticEasing`，只写 graphicsLayer 的 translationX，
+ * 不触发布局）；切换回「霜序」时反向滑入。减弱动态时直接落位。
  */
 @Composable
 private fun ModeScene(
@@ -908,18 +898,16 @@ private fun ModeScene(
             if (progress.value < 1f) {
                 progress.animateTo(
                     targetValue = 1f,
-                    animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing)
+                    animationSpec = MiuixNavMotion.programmaticTween<Float>()
                 )
             }
         }
+        val direction = if (mode) 1f else -1f
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer {
-                    alpha = progress.value
-                    translationY = (1f - progress.value) * 8.dp.toPx()
-                    // 只调制透明度，不为淡入分配离屏缓冲，进一步降低切换开销
-                    compositingStrategy = CompositingStrategy.ModulateAlpha
+                    translationX = direction * size.width * (1f - progress.value)
                 }
         ) {
             content()
@@ -938,13 +926,14 @@ private fun TodaySortBar(mode: Int, onSelect: (Int) -> Unit, backdrop: GlassBack
     val colors = LocalShuangxuColors.current
     var expanded by remember { mutableStateOf(false) }
     val current = SORT_MODES.firstOrNull { it.first == mode } ?: SORT_MODES[0]
+    val reduceMotion = LocalReduceMotion.current
     val sortInteraction = remember { MutableInteractionSource() }
     val sortScale = rememberNexioPressScale(sortInteraction, pressedScale = 0.95f)
-    // 菜单展开时排序图标翻转半圈，暗示「这个开关正在展开」
+    // 菜单展开时排序图标翻转半圈：与弹出面板同一颗 miuix popupMorph 弹簧（0.82 / 0.33s）
     val iconTurn by animateFloatAsState(
         targetValue = if (expanded) 180f else 0f,
-        animationSpec = spring(dampingRatio = 0.82f, stiffness = 520f),
-        label = "sort-icon-turn"
+        animationSpec = if (reduceMotion) snap() else MiuixPopupMotion.morph(),
+        label = "miuix-sort-icon-turn"
     )
 
     Row(
@@ -977,7 +966,7 @@ private fun TodaySortBar(mode: Int, onSelect: (Int) -> Unit, backdrop: GlassBack
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.SwapVert,
+                        imageVector = NexioIcons.SwapVert,
                         contentDescription = null,
                         tint = colors.textSecondary,
                         modifier = Modifier
@@ -993,45 +982,47 @@ private fun TodaySortBar(mode: Int, onSelect: (Int) -> Unit, backdrop: GlassBack
                 }
             }
 
-            DropdownMenu(
+            // miuix ListPopup 动效（缩放 0.15→1、200/150ms 透明度），不再走 Material3 DropdownMenu
+            NexioPopupMenu(
                 expanded = expanded,
                 onDismissRequest = { expanded = false },
                 modifier = Modifier.width(212.dp),
-                shape = RoundedCornerShape(18.dp),
                 containerColor = colors.surfaceStrong
             ) {
                 SORT_MODES.forEach { option ->
-                    DropdownMenuItem(
-                        text = {
-                            Column {
-                                Text(
-                                    text = option.second,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = if (option.first == mode) colors.accent else colors.textPrimary
-                                )
-                                Text(
-                                    text = option.third,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = colors.textTertiary
-                                )
+                    val selected = option.first == mode
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                expanded = false
+                                // 点当前项只是关掉菜单，不必写一次盘
+                                if (!selected) onSelect(option.first)
                             }
-                        },
-                        trailingIcon = {
-                            if (option.first == mode) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Check,
-                                    contentDescription = null,
-                                    tint = colors.accent,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                        },
-                        onClick = {
-                            expanded = false
-                            // 点当前项只是关掉菜单，不必写一次盘
-                            if (option.first != mode) onSelect(option.first)
+                            .padding(horizontal = 14.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = option.second,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = if (selected) colors.accent else colors.textPrimary
+                            )
+                            Text(
+                                text = option.third,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.textTertiary
+                            )
                         }
-                    )
+                        if (selected) {
+                            Icon(
+                                imageVector = NexioIcons.Check,
+                                contentDescription = null,
+                                tint = colors.accent,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -1079,7 +1070,7 @@ private fun HomeTopBar(
             fill = com.haooz.softglass.glass.ThemeFill
         ) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Icon(Icons.Rounded.Settings, contentDescription = "设置", tint = colors.textPrimary, modifier = Modifier.size(20.dp))
+                Icon(NexioIcons.Settings, contentDescription = "设置", tint = colors.textPrimary, modifier = Modifier.size(20.dp))
             }
         }
     }
@@ -1095,12 +1086,7 @@ private fun HomeTopBar(
 private fun TitleFlipButton(notesMode: Boolean, onClick: () -> Unit) {
     val colors = LocalShuangxuColors.current
     val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val pressScale by animateFloatAsState(
-        targetValue = if (pressed) 0.96f else 1f,
-        animationSpec = spring(dampingRatio = 1f, stiffness = 1400f),
-        label = "title-press"
-    )
+    val pressScale = rememberNexioPressScale(interaction, pressedScale = 0.96f)
     // Nexio 大标题：32sp、Medium 字重，不做超粗黑体
     val style = MaterialTheme.typography.displaySmall
 
@@ -1121,10 +1107,9 @@ private fun TitleFlipButton(notesMode: Boolean, onClick: () -> Unit) {
 }
 
 /**
- * 一个字的两层叠放：翻转前半程旧字倒下，后半程新字立起。
- *
- * 两层一直存在（不靠 if 切换），只是 alpha 在中点互换 —— 中点两个字都是 90° 侧边，
- * 几乎是一条线，换层的瞬间看不出来，因此不会出现「闪一下」。
+ * 一个字的两层叠放：替换旧版 3D 翻牌，改为 miuix `TopAppBar` 小标题的进出场 ——
+ * 20dp 位移 + 透明度，出现走 `folmeSpring(1.0, 0.30s)`，消失走 `folmeSpring(1.0, 0.15s)`。
+ * 两层始终存在，避免切换时重组文字节点。
  */
 @Composable
 private fun FlipGlyph(
@@ -1133,42 +1118,29 @@ private fun FlipGlyph(
     color: Color
 ) {
     val reduceMotion = LocalReduceMotion.current
-    val progress by animateFloatAsState(
-        targetValue = if (flipped) 1f else 0f,
-        animationSpec = if (reduceMotion) tween(durationMillis = 1)
-        else tween(durationMillis = 380, easing = FastOutSlowInEasing),
-        label = "glyph-flip"
-    )
-    // 0 → 0.5 是旧字倒下，0.5 → 1 是新字立起
-    val first = (progress / 0.5f).coerceIn(0f, 1f)
-    val second = ((progress - 0.5f) / 0.5f).coerceIn(0f, 1f)
-
+    val shown = remember { Animatable(if (flipped) 1f else 0f) }
+    val hidden = remember { Animatable(if (flipped) 0f else 1f) }
+    LaunchedEffect(flipped) {
+        if (reduceMotion) {
+            shown.snapTo(if (flipped) 1f else 0f)
+            hidden.snapTo(if (flipped) 0f else 1f)
+        } else {
+            val showSpec = MiuixNavMotion.titleShow<Float>()
+            val hideSpec = MiuixNavMotion.titleHide<Float>()
+            launch { shown.animateTo(if (flipped) 1f else 0f, if (flipped) showSpec else hideSpec) }
+            launch { hidden.animateTo(if (flipped) 0f else 1f, if (flipped) hideSpec else showSpec) }
+        }
+    }
     Box {
-        GlyphLayer(
-            text = "序",
-            rotationX = -90f * first,
-            alpha = if (progress < 0.5f) 1f else 0f,
-            lift = -0.16f * first,
-            style = style,
-            color = color
-        )
-        GlyphLayer(
-            text = "记",
-            rotationX = 90f * (1f - second),
-            alpha = if (progress >= 0.5f) 1f else 0f,
-            lift = 0.16f * (1f - second),
-            style = style,
-            color = color
-        )
+        GlyphLayer(text = "序", progress = hidden.value, style = style, color = color)
+        GlyphLayer(text = "记", progress = shown.value, style = style, color = color)
     }
 }
 
 @Composable
 private fun GlyphLayer(
     text: String,
-    rotationX: Float,
-    alpha: Float,
-    lift: Float,
+    progress: Float,
     style: TextStyle,
     color: Color
 ) {
@@ -1177,12 +1149,9 @@ private fun GlyphLayer(
         style = style,
         color = color,
         modifier = Modifier.graphicsLayer {
-            this.rotationX = rotationX
-            this.alpha = alpha
-            // 轴放在底边：字像纸片一样从下往上翻过去
-            transformOrigin = TransformOrigin(0.5f, 1f)
-            cameraDistance = 16f * density
-            translationY = size.height * lift
+            val t = progress.coerceIn(0f, 1f)
+            alpha = t
+            translationY = (1f - t) * MiuixNavMotion.TitleOffsetDp.dp.toPx()
         }
     )
 }

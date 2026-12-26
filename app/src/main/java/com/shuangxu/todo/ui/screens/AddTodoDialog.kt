@@ -38,23 +38,9 @@ import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import com.shuangxu.todo.ui.nexioui.NexioCapsuleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.Notes
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Alarm
-import androidx.compose.material.icons.rounded.CalendarMonth
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.DateRange
-import androidx.compose.material.icons.rounded.EventAvailable
-import androidx.compose.material.icons.rounded.Notifications
-import androidx.compose.material.icons.rounded.PushPin
-import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -73,6 +59,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
@@ -81,6 +68,8 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -89,7 +78,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.Velocity
-import androidx.compose.ui.window.Dialog
+import com.shuangxu.todo.ui.nexioui.NexioOverlayDialog
 import androidx.compose.ui.window.DialogProperties
 import com.shuangxu.todo.data.Note
 import com.shuangxu.todo.data.Todo
@@ -108,6 +97,9 @@ import com.shuangxu.todo.ui.theme.rememberNexioPressScale
 import com.shuangxu.todo.ui.theme.LocalCornerRadius
 import com.shuangxu.todo.ui.theme.LocalReduceMotion
 import com.shuangxu.todo.ui.theme.LocalShuangxuColors
+import com.shuangxu.todo.ui.theme.MiuixSheetMotion
+import com.shuangxu.todo.ui.theme.miuixMorphEnter
+import com.shuangxu.todo.ui.theme.miuixMorphExit
 import com.shuangxu.todo.util.formatChineseTime
 import com.shuangxu.todo.util.formatShortDate
 import com.shuangxu.todo.util.formatSpanRange
@@ -115,6 +107,9 @@ import com.shuangxu.todo.util.startOfDay
 import java.util.Calendar
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import com.shuangxu.todo.ui.theme.NexioIcons
+import com.shuangxu.todo.ui.theme.NexioTheme
+import com.shuangxu.todo.ui.theme.NexioPalette
 
 /** Sheet detents：半屏初始高度 / 全屏展开 / 拖到该值以下松手即关闭 */
 private const val SHEET_MEDIUM = 0.58f
@@ -135,8 +130,8 @@ private const val MODE_TODO = "todo"
 private const val MODE_NOTE = "note"
 
 private val MODES = listOf(
-    Triple(MODE_TODO, "事项", Icons.Rounded.CheckCircle),
-    Triple(MODE_NOTE, "笔记", Icons.AutoMirrored.Rounded.Notes)
+    Triple(MODE_TODO, "事项", NexioIcons.CheckCircle),
+    Triple(MODE_NOTE, "笔记", NexioIcons.Notes)
 )
 
 /** 新建/编辑笔记的提交数据 */
@@ -174,9 +169,9 @@ data class TodoDraft(
 
 /** 任务类型选项：单次 / 长期 / 打卡 */
 private val KINDS = listOf(
-    Triple(Todo.KIND_TASK, "单次", Icons.Rounded.CheckCircle),
-    Triple(Todo.KIND_LONGTERM, "长期", Icons.Rounded.DateRange),
-    Triple(Todo.KIND_HABIT, "打卡", Icons.Rounded.EventAvailable)
+    Triple(Todo.KIND_TASK, "单次", NexioIcons.CheckCircle),
+    Triple(Todo.KIND_LONGTERM, "长期", NexioIcons.DateRange),
+    Triple(Todo.KIND_HABIT, "打卡", NexioIcons.EventAvailable)
 )
 
 /** 打卡提醒快捷时间：文案 to 当天第几分钟 */
@@ -202,6 +197,11 @@ fun AddTodoDialog(
     initialNote: Note? = null,
     /** 从「霜记」页进来时直接落在笔记形态 */
     startInNote: Boolean = false,
+    /**
+     * 触发本次新建的加号按钮在窗口里的位置（`boundsInWindow`）：
+     * 面板从它的中心「果冻」般弹出；外部入口（小组件 / 通知）未提供时从底部居中弹出。
+     */
+    addOrigin: Rect? = null,
     customTags: List<String> = emptyList(),
     onAddCustomTag: (String) -> Unit = {},
     onDismiss: () -> Unit,
@@ -346,12 +346,20 @@ fun AddTodoDialog(
     // 先以 0 组合，再切到 1，动画才会真正播放（直接给 1 会跳过首帧动画）
     var entered by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { entered = true }
-    val enter by animateFloatAsState(
+    // 从加号按钮「果冻」弹出：进度走欠阻尼弹簧（约 13% 过冲）再回弹；
+    // 用 State 对象而不是委托读取，进度只在 graphicsLayer 绘制阶段读取，不触发整页逐帧重组。
+    val jellyState = animateFloatAsState(
         targetValue = if (entered) 1f else 0f,
-        animationSpec = if (reduceMotion) tween(200) else spring(dampingRatio = 1f, stiffness = 320f),
-        label = "sheet-enter"
+        animationSpec = if (reduceMotion) snap() else MiuixSheetMotion.jellyPop(),
+        label = "jelly-add-enter"
     )
-    val sheetSlideFraction = if (reduceMotion) 0f else 1f - enter
+    val dim by animateFloatAsState(
+        targetValue = if (entered) 1f else 0f,
+        animationSpec = if (reduceMotion) snap() else MiuixSheetMotion.dimEnter,
+        label = "miuix-sheet-dim"
+    )
+    // 面板最终落位（未做弹出变换前）在弹窗根坐标里的矩形：用于反推初始缩放与位移
+    var panelRect by remember { mutableStateOf(Rect.Zero) }
 
     // 两档 detent：初始半屏，上滑展开全屏；拖拽 1:1 跟手，松手按「位置 + 惯性投影」就近吸附。
     // 统一用一个高度比例作为唯一真值，吸附动画逐帧写回，可被下一次拖拽打断。
@@ -385,7 +393,7 @@ fun AddTodoDialog(
             val anim = Animatable(from)
             anim.animateTo(
                 targetValue = target ?: 0f,
-                animationSpec = if (reduceMotion) snap() else spring(dampingRatio = 1f, stiffness = 380f)
+                animationSpec = if (reduceMotion) snap() else MiuixSheetMotion.settle()
             ) { sheetFraction = value }
             // 关闭时先让面板自己滑下去，再移除，避免直接消失
             if (target == null) onDismiss()
@@ -421,7 +429,7 @@ fun AddTodoDialog(
         }
     }
 
-    Dialog(
+    NexioOverlayDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
     ) {
@@ -433,7 +441,7 @@ fun AddTodoDialog(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color.Black.copy(alpha = (if (colors.isDark) 0.6f else 0.3f) * enter))
+                    .background(Color.Black.copy(alpha = (if (colors.isDark) 0.6f else 0.3f) * dim))
                     .clickable(interactionSource = null, indication = null) { onDismiss() }
             )
 
@@ -445,16 +453,46 @@ fun AddTodoDialog(
                     .imePadding(),
                 contentAlignment = Alignment.BottomCenter
             ) {
+            // 外层只负责量出「面板最终落位」的矩形（不含弹出变换）
             Box(
                 modifier = Modifier
                     // 平板上把面板收在 620dp 内居中，避免输入区被拉到一屏宽
                     .widthIn(max = 620.dp)
                     .fillMaxWidth()
                     .fillMaxHeight(sheetFraction)
+                    .onGloballyPositioned { panelRect = it.boundsInRoot() }
+            ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
                     .graphicsLayer {
-                        // 从下到上：初始整块位于屏幕下沿之外，随进度向上滑入到位
-                        translationY = size.height * sheetSlideFraction
-                        alpha = enter
+                        // 果冻弹出：以加号按钮中心为起点，小尺寸（≈按钮大小）一路放大到整张面板，
+                        // 欠阻尼进度超过 1 时带一次回弹过冲 + 轻微横向拉伸 / 纵向压扁。
+                        val p = jellyState.value
+                        val r = panelRect
+                        if (r.width > 0f && r.height > 0f) {
+                            val targetCenter = Offset(r.left + r.width / 2f, r.top + r.height / 2f)
+                            val origin = addOrigin
+                            // 没有按钮坐标（小组件 / 通知入口）时，从底部居中弹出
+                            val startCenter = if (origin != null) {
+                                origin.center
+                            } else {
+                                Offset(targetCenter.x, r.bottom)
+                            }
+                            val startScale = (56.dp.toPx() / r.width).coerceIn(0.05f, 0.3f)
+                            val scale = startScale + (1f - startScale) * p
+                            val squash = ((p - 1f) * 0.45f).coerceIn(-0.12f, 0.12f)
+                            scaleX = scale * (1f + squash)
+                            scaleY = scale * (1f - squash)
+                            translationX = (startCenter.x - targetCenter.x) * (1f - p)
+                            translationY = (startCenter.y - targetCenter.y) * (1f - p)
+                            alpha = (p / 0.22f).coerceIn(0f, 1f)
+                        } else {
+                            // 首帧尚未量到落位矩形：先藏起来，避免闪一下整屏面板
+                            scaleX = 0.5f
+                            scaleY = 0.5f
+                            alpha = 0f
+                        }
                     }
                     .background(
                         colors.sheetBackground,
@@ -503,7 +541,7 @@ fun AddTodoDialog(
                         modifier = Modifier
                             .padding(top = 9.dp)
                             .size(width = 38.dp, height = 4.dp)
-                            .clip(RoundedCornerShape(2.dp))
+                            .clip(NexioCornerShape(2.dp))
                             .background(colors.textTertiary.copy(alpha = 0.5f))
                             .align(Alignment.CenterHorizontally)
                     )
@@ -552,7 +590,7 @@ fun AddTodoDialog(
                         placeholder = if (mode == MODE_NOTE) "标题（可留空）" else "要做什么?",
                         modifier = Modifier.fillMaxWidth(),
                         textStyle = TextStyle(
-                            fontSize = 22.sp,
+                            fontSize = NexioTheme.textStyles.sectionTitle.fontSize,
                             fontWeight = FontWeight.SemiBold,
                             color = colors.textPrimary
                         ),
@@ -564,7 +602,7 @@ fun AddTodoDialog(
                         onValueChange = { note = it },
                         placeholder = if (mode == MODE_NOTE) "写点什么…" else "补充一点备注（可选）",
                         modifier = Modifier.fillMaxWidth(),
-                        textStyle = TextStyle(fontSize = 14.sp, color = colors.textPrimary),
+                        textStyle = TextStyle(fontSize = NexioTheme.textStyles.body2.fontSize, color = colors.textPrimary),
                         singleLine = mode != MODE_NOTE,
                         minLines = if (mode == MODE_NOTE) 6 else 1,
                         cornerRadius = 20.dp
@@ -572,8 +610,8 @@ fun AddTodoDialog(
 
                     AnimatedVisibility(
                         visible = mode == MODE_TODO,
-                        enter = fadeIn(tween(200)) + expandVertically(tween(240)),
-                        exit = fadeOut(tween(120)) + shrinkVertically(tween(160))
+                        enter = miuixMorphEnter(reduceMotion),
+                        exit = miuixMorphExit(reduceMotion)
                     ) {
                     Column(modifier = Modifier.fillMaxWidth()) {
                     Spacer(Modifier.height(22.dp))
@@ -602,8 +640,8 @@ fun AddTodoDialog(
 
                     AnimatedVisibility(
                         visible = kind == Todo.KIND_TASK,
-                        enter = fadeIn(tween(200)) + expandVertically(tween(240)),
-                        exit = fadeOut(tween(120)) + shrinkVertically(tween(160))
+                        enter = miuixMorphEnter(reduceMotion),
+                        exit = miuixMorphExit(reduceMotion)
                     ) {
                     Column(modifier = Modifier.fillMaxWidth()) {
                     Spacer(Modifier.height(20.dp))
@@ -613,7 +651,7 @@ fun AddTodoDialog(
                             text = if (timeSelection.primaryTime > 0L) {
                                 formatShortDate(timeSelection.primaryTime)
                             } else "选择日期",
-                            icon = Icons.Rounded.CalendarMonth,
+                            icon = NexioIcons.CalendarMonth,
                             modifier = Modifier.weight(1f),
                             onClick = { showTimeSheet = 0 }
                         )
@@ -622,7 +660,7 @@ fun AddTodoDialog(
                             text = if (timeSelection.primaryTime > 0L) {
                                 if (timeSelection.allDay) "全天" else formatChineseTime(timeSelection.primaryTime)
                             } else "选择时间",
-                            icon = Icons.Rounded.Schedule,
+                            icon = NexioIcons.Schedule,
                             modifier = Modifier.weight(1f),
                             onClick = { showTimeSheet = 1 }
                         )
@@ -678,8 +716,8 @@ fun AddTodoDialog(
                     }
                     AnimatedVisibility(
                         visible = kind == Todo.KIND_LONGTERM,
-                        enter = fadeIn(tween(200)) + expandVertically(tween(240)),
-                        exit = fadeOut(tween(120)) + shrinkVertically(tween(160))
+                        enter = miuixMorphEnter(reduceMotion),
+                        exit = miuixMorphExit(reduceMotion)
                     ) {
                     Column(modifier = Modifier.fillMaxWidth()) {
                         Spacer(Modifier.height(20.dp))
@@ -687,14 +725,14 @@ fun AddTodoDialog(
                         Row(modifier = Modifier.fillMaxWidth()) {
                             PillButton(
                                 text = if (spanStart > 0L) formatShortDate(spanStart) else "开始日",
-                                icon = Icons.Rounded.DateRange,
+                                icon = NexioIcons.DateRange,
                                 modifier = Modifier.weight(1f),
                                 onClick = { dayPickerTarget = 0 }
                             )
                             Spacer(Modifier.width(8.dp))
                             PillButton(
                                 text = if (spanEnd > 0L) formatShortDate(spanEnd) else "结束日",
-                                icon = Icons.Rounded.EventAvailable,
+                                icon = NexioIcons.EventAvailable,
                                 modifier = Modifier.weight(1f),
                                 onClick = { dayPickerTarget = 1 }
                             )
@@ -705,7 +743,7 @@ fun AddTodoDialog(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(16.dp))
+                                .clip(NexioCornerShape(16.dp))
                                 .background(colors.accentSoft)
                                 .padding(horizontal = 14.dp, vertical = 12.dp)
                         ) {
@@ -767,8 +805,8 @@ fun AddTodoDialog(
                     }
                     AnimatedVisibility(
                         visible = kind == Todo.KIND_HABIT,
-                        enter = fadeIn(tween(200)) + expandVertically(tween(240)),
-                        exit = fadeOut(tween(120)) + shrinkVertically(tween(160))
+                        enter = miuixMorphEnter(reduceMotion),
+                        exit = miuixMorphExit(reduceMotion)
                     ) {
                     Column(modifier = Modifier.fillMaxWidth()) {
                         Spacer(Modifier.height(20.dp))
@@ -776,14 +814,14 @@ fun AddTodoDialog(
                         Row(modifier = Modifier.fillMaxWidth()) {
                             PillButton(
                                 text = if (spanStart > 0L) formatShortDate(spanStart) else "开始日",
-                                icon = Icons.Rounded.DateRange,
+                                icon = NexioIcons.DateRange,
                                 modifier = Modifier.weight(1f),
                                 onClick = { dayPickerTarget = 2 }
                             )
                             Spacer(Modifier.width(8.dp))
                             PillButton(
                                 text = if (spanEnd > 0L) "至 ${formatShortDate(spanEnd)}" else "不设结束",
-                                icon = Icons.Rounded.EventAvailable,
+                                icon = NexioIcons.EventAvailable,
                                 modifier = Modifier.weight(1f),
                                 onClick = { dayPickerTarget = 3 }
                             )
@@ -809,13 +847,13 @@ fun AddTodoDialog(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(16.dp))
+                                    .clip(NexioCornerShape(16.dp))
                                     .background(colors.accentSoft)
                                     .padding(horizontal = 14.dp, vertical = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Icon(
-                                    Icons.Rounded.EventAvailable,
+                                    NexioIcons.EventAvailable,
                                     contentDescription = null,
                                     tint = colors.accent,
                                     modifier = Modifier.size(18.dp)
@@ -852,7 +890,7 @@ fun AddTodoDialog(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(
-                                Icons.Rounded.Alarm,
+                                NexioIcons.Alarm,
                                 contentDescription = null,
                                 tint = colors.accent,
                                 modifier = Modifier.size(18.dp)
@@ -874,12 +912,12 @@ fun AddTodoDialog(
                                 Box(
                                     Modifier
                                         .size(24.dp)
-                                        .clip(CircleShape)
+                                        .clip(NexioCapsuleShape)
                                         .clickable { habitRemind = -1 },
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
-                                        Icons.Rounded.Close,
+                                        NexioIcons.Close,
                                         contentDescription = "关闭提醒",
                                         tint = colors.accent,
                                         modifier = Modifier.size(15.dp)
@@ -933,7 +971,7 @@ fun AddTodoDialog(
                             text = "自定义标签",
                             selected = false,
                             onClick = { showCustomTag = true },
-                            leadingIcon = Icons.Rounded.Add,
+                            leadingIcon = NexioIcons.Add,
                             height = 40.dp,
                             cornerRadius = 12.dp,
                             unselectedContentColor = colors.accent
@@ -947,7 +985,7 @@ fun AddTodoDialog(
                             .clickable { pinned = !pinned },
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(Icons.Rounded.PushPin, contentDescription = null, tint = colors.textSecondary, modifier = Modifier.size(20.dp))
+                        Icon(NexioIcons.PushPin, contentDescription = null, tint = colors.textSecondary, modifier = Modifier.size(20.dp))
                         Spacer(Modifier.width(8.dp))
                         Text("置顶显示", style = MaterialTheme.typography.bodyLarge, color = colors.textPrimary, modifier = Modifier.weight(1f))
                         NexioSwitch(checked = pinned, onCheckedChange = { pinned = it })
@@ -962,7 +1000,7 @@ fun AddTodoDialog(
                 // 也不会被手势导航条/键盘裁切。
                 NexioButton(
                     text = if (initial == null) "创建" else "保存",
-                    icon = Icons.Rounded.Check,
+                    icon = NexioIcons.Check,
                     onClick = { submit() },
                     enabled = canSubmit,
                     modifier = Modifier
@@ -972,6 +1010,7 @@ fun AddTodoDialog(
                     height = 38.dp,
                     contentHorizontalPadding = 14.dp
                 )
+            }
             }
             }
         }
@@ -1062,7 +1101,7 @@ fun AddTodoDialog(
     }
 
     if (showCustomTag) {
-        Dialog(onDismissRequest = { showCustomTag = false }) {
+        NexioOverlayDialog(onDismissRequest = { showCustomTag = false }) {
             NexioDialogCard(modifier = Modifier.fillMaxWidth()) {
                 Text("自定义标签", style = MaterialTheme.typography.titleLarge, color = colors.textPrimary)
                 Spacer(Modifier.height(14.dp))
@@ -1071,7 +1110,7 @@ fun AddTodoDialog(
                     onValueChange = { customTagInput = it },
                     placeholder = "输入标签名",
                     modifier = Modifier.fillMaxWidth(),
-                    textStyle = TextStyle(color = colors.textPrimary, fontSize = 15.sp),
+                    textStyle = TextStyle(color = colors.textPrimary, fontSize = NexioTheme.textStyles.field.fontSize),
                     cornerRadius = 16.dp
                 )
                 Spacer(Modifier.height(18.dp))
@@ -1175,7 +1214,7 @@ private fun SectionLabel(text: String) {
     Text(
         text = text,
         style = MaterialTheme.typography.labelLarge,
-        color = Color(0xFF8F9CAE),
+        color = NexioPalette.Muted,
         fontWeight = FontWeight.Medium,
         modifier = Modifier.padding(start = 4.dp)
     )
@@ -1271,7 +1310,7 @@ private fun ReminderModeChip(
     Row(
         modifier = modifier
             .height(44.dp)
-            .clip(RoundedCornerShape(14.dp))
+            .clip(NexioCornerShape(14.dp))
             .background(
                 when {
                     selected && enabled -> colors.accent

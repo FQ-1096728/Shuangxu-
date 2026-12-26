@@ -14,10 +14,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
+import com.shuangxu.todo.ui.nexioui.NexioCapsuleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -30,6 +27,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -38,6 +37,9 @@ import com.shuangxu.todo.ui.theme.LocalShuangxuColors
 import com.shuangxu.todo.ui.theme.animateNexioColor
 import com.shuangxu.todo.ui.theme.rememberNexioPressScale
 import com.shuangxu.todo.ui.util.rememberSystemNav
+import com.shuangxu.todo.ui.theme.NexioIcons
+import com.shuangxu.todo.ui.nexioui.NexioCornerShape
+import com.shuangxu.todo.ui.theme.NexioTheme
 
 /**
  * 宽屏（平板 / 折叠屏展开）用的左侧竖排导航。
@@ -53,6 +55,8 @@ fun WideNavRail(
     onSelect: (String) -> Unit,
     onAdd: () -> Unit,
     hapticEnabled: Boolean = true,
+    /** 新建按钮在窗口里的位置：供新建面板从按钮位置「果冻」弹出 */
+    onAddBounds: (androidx.compose.ui.geometry.Rect) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val colors = LocalShuangxuColors.current
@@ -68,7 +72,7 @@ fun WideNavRail(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .softGlass(shape = RoundedCornerShape(20.dp), tier = GlassTier.Regular)
+                .softGlass(shape = NexioCornerShape(20.dp), tier = GlassTier.Regular)
                 .padding(vertical = 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(2.dp)
@@ -80,12 +84,10 @@ fun WideNavRail(
                 val itemInteraction = remember { MutableInteractionSource() }
                 val itemScale = rememberNexioPressScale(itemInteraction, pressedScale = 0.94f)
                 val itemBg by animateNexioColor(
-                    targetValue = if (active) colors.accentSoft else Color.Transparent,
-                    durationMillis = 200
+                    targetValue = if (active) colors.accentSoft else Color.Transparent
                 )
                 val contentColor by animateNexioColor(
-                    targetValue = if (active) colors.accent else colors.textSecondary,
-                    durationMillis = 200
+                    targetValue = if (active) colors.accent else colors.textSecondary
                 )
                 Box(
                     modifier = Modifier
@@ -95,7 +97,7 @@ fun WideNavRail(
                             scaleX = itemScale
                             scaleY = itemScale
                         }
-                        .clip(RoundedCornerShape(14.dp))
+                        .clip(NexioCornerShape(14.dp))
                         .background(itemBg)
                         .clickable(
                             interactionSource = itemInteraction,
@@ -120,7 +122,7 @@ fun WideNavRail(
                         Spacer(Modifier.height(3.dp))
                         Text(
                             text = label,
-                            fontSize = 11.sp,
+                            fontSize = NexioTheme.textStyles.footnote2.fontSize,
                             lineHeight = 14.sp,
                             fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
                             color = contentColor
@@ -141,7 +143,8 @@ fun WideNavRail(
                     scaleY = addScale
                 }
                 .size(48.dp)
-                .clip(CircleShape)
+                .onGloballyPositioned { onAddBounds(it.boundsInWindow()) }
+                .clip(NexioCapsuleShape)
                 .background(colors.accent)
                 .clickable(
                     interactionSource = addInteraction,
@@ -155,7 +158,7 @@ fun WideNavRail(
             contentAlignment = Alignment.Center
         ) {
             Icon(
-                imageVector = Icons.Rounded.Add,
+                imageVector = NexioIcons.Add,
                 contentDescription = "新建事项",
                 tint = Color.White,
                 modifier = Modifier.size(24.dp)

@@ -16,21 +16,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Alarm
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.ContentCopy
-import androidx.compose.material.icons.rounded.DateRange
-import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.automirrored.rounded.Label
-import androidx.compose.material.icons.rounded.History
-import androidx.compose.material.icons.rounded.LocalFireDepartment
-import androidx.compose.material.icons.rounded.NotificationsActive
-import androidx.compose.material.icons.rounded.Repeat
-import androidx.compose.material.icons.rounded.Schedule
-import androidx.compose.material.icons.rounded.Timelapse
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -50,14 +35,18 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
+import com.shuangxu.todo.ui.nexioui.NexioOverlayDialog
 import com.shuangxu.todo.data.Todo
 import com.shuangxu.todo.ui.theme.LocalShuangxuColors
 import com.shuangxu.todo.ui.theme.ShuangxuColors
+import com.shuangxu.todo.ui.theme.rememberNexioPressScale
 import com.shuangxu.todo.util.formatChineseTime
 import com.shuangxu.todo.util.formatDateFull
 import com.shuangxu.todo.util.formatShortDate
 import com.shuangxu.todo.util.formatSpanRange
+import com.shuangxu.todo.ui.theme.NexioIcons
+import com.shuangxu.todo.ui.nexioui.NexioCornerShape
+import com.shuangxu.todo.ui.nexioui.NexioDialogCard
 
 /** 详情里的一行：图标 + 字段名 + 取值 */
 private data class DetailLine(
@@ -96,13 +85,13 @@ private fun detailLines(todo: Todo, colors: ShuangxuColors): List<DetailLine> {
                 else -> "长期坚持 · 不限日期"
             }
             lines += DetailLine(
-                icon = Icons.Rounded.DateRange,
+                icon = NexioIcons.DateRange,
                 label = "打卡期",
                 value = span,
                 valueColor = if (todo.isHabitEnded) colors.danger else null
             )
             lines += DetailLine(
-                icon = Icons.Rounded.LocalFireDepartment,
+                icon = NexioIcons.LocalFireDepartment,
                 label = "打卡记录",
                 value = buildString {
                     append("连续 ${todo.habitStreak} 天 · 累计 ${todo.habitTotal} 次")
@@ -110,7 +99,7 @@ private fun detailLines(todo: Todo, colors: ShuangxuColors): List<DetailLine> {
                 }
             )
             if (todo.hasHabitReminder) {
-                lines += DetailLine(Icons.Rounded.Alarm, "每日提醒", todo.habitRemindText)
+                lines += DetailLine(NexioIcons.Alarm, "每日提醒", todo.habitRemindText)
             }
         }
 
@@ -121,7 +110,7 @@ private fun detailLines(todo: Todo, colors: ShuangxuColors): List<DetailLine> {
                 "${formatShortDate(todo.spanStartDay)} 起"
             }
             lines += DetailLine(
-                icon = Icons.Rounded.DateRange,
+                icon = NexioIcons.DateRange,
                 label = "周期",
                 value = span,
                 valueColor = if (todo.isSpanOverdue) colors.danger else null
@@ -132,7 +121,7 @@ private fun detailLines(todo: Todo, colors: ShuangxuColors): List<DetailLine> {
                 todo.spanTotalDays > 0 -> "第 ${todo.spanDayIndex}/${todo.spanTotalDays} 天 · 还剩 ${todo.spanDaysLeft} 天"
                 else -> "第 ${todo.spanDayIndex} 天"
             }
-            lines += DetailLine(Icons.Rounded.Timelapse, "进度", progress)
+            lines += DetailLine(NexioIcons.Timelapse, "进度", progress)
         }
 
         else -> {
@@ -144,7 +133,7 @@ private fun detailLines(todo: Todo, colors: ShuangxuColors): List<DetailLine> {
                 else -> "未设定日期"
             }
             lines += DetailLine(
-                icon = Icons.Rounded.Schedule,
+                icon = NexioIcons.Schedule,
                 label = "时间",
                 value = if (todo.isOverdue) "已逾期 · $time" else time,
                 valueColor = if (todo.isOverdue) colors.danger else null
@@ -152,27 +141,27 @@ private fun detailLines(todo: Todo, colors: ShuangxuColors): List<DetailLine> {
             reminderText(todo.reminderMinutes).takeIf { it.isNotBlank() }?.let {
                 // 所有事项提醒统一联动系统闹钟，不再区分「通知 / 系统闹钟」两种方式
                 lines += DetailLine(
-                    Icons.Rounded.Alarm,
+                    NexioIcons.Alarm,
                     "提醒",
                     it + " · 系统闹钟联动"
                 )
             }
             repeatText(todo.repeatRule).takeIf { it.isNotBlank() }?.let {
-                lines += DetailLine(Icons.Rounded.Repeat, "重复", it)
+                lines += DetailLine(NexioIcons.Repeat, "重复", it)
             }
         }
     }
 
     if (todo.done && todo.doneAt > 0L) {
         lines += DetailLine(
-            icon = Icons.Rounded.CheckCircle,
+            icon = NexioIcons.CheckCircle,
             label = "完成于",
             value = "${formatDateFull(todo.doneAt)} ${formatChineseTime(todo.doneAt)}".trim()
         )
     }
     if (todo.createdAt > 0L) {
         lines += DetailLine(
-            icon = Icons.Rounded.History,
+            icon = NexioIcons.History,
             label = "创建于",
             value = "${formatDateFull(todo.createdAt)} ${formatChineseTime(todo.createdAt)}".trim()
         )
@@ -227,7 +216,7 @@ internal fun TodoDetailContent(
         if (todo.tags.isNotEmpty()) {
             Row(modifier = Modifier.padding(top = 2.dp)) {
                 Icon(
-                    Icons.AutoMirrored.Rounded.Label,
+                    NexioIcons.Label,
                     contentDescription = null,
                     tint = colors.miTextSecondary,
                     modifier = Modifier
@@ -254,7 +243,7 @@ internal fun TodoDetailContent(
                             style = MaterialTheme.typography.labelMedium,
                             color = colors.miTextSecondary,
                             modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
+                                .clip(NexioCornerShape(8.dp))
                                 .background(colors.miCardAlt)
                                 .padding(horizontal = 7.dp, vertical = 2.dp)
                         )
@@ -267,7 +256,7 @@ internal fun TodoDetailContent(
         Spacer(Modifier.height(2.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             DetailAction(
-                icon = Icons.Rounded.Edit,
+                icon = NexioIcons.Edit,
                 text = "修改",
                 tint = colors.accent,
                 background = colors.accentSoft,
@@ -275,7 +264,7 @@ internal fun TodoDetailContent(
                 onClick = onEdit
             )
             DetailAction(
-                icon = Icons.Rounded.ContentCopy,
+                icon = NexioIcons.ContentCopy,
                 text = "复制",
                 tint = colors.miTextPrimary,
                 background = colors.miCardAlt,
@@ -283,7 +272,7 @@ internal fun TodoDetailContent(
                 onClick = onDuplicate
             )
             DetailAction(
-                icon = Icons.Rounded.Delete,
+                icon = NexioIcons.Delete,
                 text = "删除",
                 tint = colors.danger,
                 background = colors.danger.copy(alpha = 0.12f),
@@ -344,12 +333,8 @@ private fun DetailAction(
     onClick: () -> Unit
 ) {
     val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.96f else 1f,
-        animationSpec = spring(dampingRatio = 1f, stiffness = 1400f),
-        label = "detail-action-press"
-    )
+    // miuix pressDown / pressUp 按压下沉
+    val scale = rememberNexioPressScale(interaction, pressedScale = 0.96f)
     Row(
         modifier = modifier
             .height(38.dp)
@@ -357,7 +342,7 @@ private fun DetailAction(
                 scaleX = scale
                 scaleY = scale
             }
-            .clip(RoundedCornerShape(12.dp))
+            .clip(NexioCornerShape(12.dp))
             .background(background)
             .clickable(interactionSource = interaction, indication = null) { onClick() },
         horizontalArrangement = Arrangement.Center,
@@ -378,14 +363,8 @@ private fun DetailAction(
 @Composable
 internal fun DeleteConfirmDialog(title: String, onDismiss: () -> Unit, onConfirm: () -> Unit) {
     val colors = LocalShuangxuColors.current
-    Dialog(onDismissRequest = onDismiss) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(20.dp))
-                .background(colors.miCard)
-                .padding(horizontal = 20.dp, vertical = 18.dp)
-        ) {
+    NexioOverlayDialog(onDismissRequest = onDismiss) {
+        NexioDialogCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 22.dp) {
             Text(
                 text = "删除事项",
                 style = MaterialTheme.typography.titleMedium,
@@ -406,7 +385,7 @@ internal fun DeleteConfirmDialog(title: String, onDismiss: () -> Unit, onConfirm
                     modifier = Modifier
                         .weight(1f)
                         .height(40.dp)
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(NexioCornerShape(12.dp))
                         .background(colors.miCardAlt)
                         .clickable { onDismiss() },
                     contentAlignment = Alignment.Center
@@ -417,7 +396,7 @@ internal fun DeleteConfirmDialog(title: String, onDismiss: () -> Unit, onConfirm
                     modifier = Modifier
                         .weight(1f)
                         .height(40.dp)
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(NexioCornerShape(12.dp))
                         .background(colors.danger)
                         .clickable { onConfirm() },
                     contentAlignment = Alignment.Center

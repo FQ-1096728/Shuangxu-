@@ -18,12 +18,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.Label
-import androidx.compose.material.icons.automirrored.rounded.Notes
-import androidx.compose.material.icons.rounded.Add
+import com.shuangxu.todo.ui.nexioui.NexioCapsuleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -39,6 +34,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -50,6 +47,8 @@ import com.shuangxu.todo.ui.theme.LocalShuangxuColors
 import com.shuangxu.todo.ui.theme.animateNexioColor
 import com.shuangxu.todo.ui.theme.rememberNexioPressScale
 import com.shuangxu.todo.ui.util.rememberSystemNav
+import com.shuangxu.todo.ui.theme.NexioIcons
+import com.shuangxu.todo.ui.nexioui.NexioCornerShape
 
 /** 霜记筛选态：空串代表全部笔记 */
 private const val NOTE_FILTER_ALL = ""
@@ -95,6 +94,8 @@ fun NoteScreen(
     onDelete: (String) -> Unit,
     onTogglePin: (String) -> Unit,
     onAdd: () -> Unit,
+    /** 新建圆钮在窗口里的位置：供新建面板从按钮位置「果冻」弹出 */
+    onAddBounds: (androidx.compose.ui.geometry.Rect) -> Unit = {},
     topInset: Dp = 0.dp,
     modifier: Modifier = Modifier
 ) {
@@ -130,7 +131,7 @@ fun NoteScreen(
         if (notes.isEmpty()) {
             EmptyState(
                 text = "还没有笔记，点右下角写一条",
-                icon = Icons.AutoMirrored.Rounded.Notes,
+                icon = NexioIcons.Notes,
                 modifier = Modifier.padding(top = topInset)
             )
         } else {
@@ -182,7 +183,7 @@ fun NoteScreen(
                             EmptyState(
                                 text = if (tagFilter == NOTE_FILTER_UNTAGGED) "「$label」下还没有笔记"
                                 else "「#$label」下还没有笔记",
-                                icon = Icons.AutoMirrored.Rounded.Label
+                                icon = NexioIcons.Label
                             )
                         }
                     }
@@ -220,6 +221,7 @@ fun NoteScreen(
             AppleGlassSurface(
                 modifier = Modifier
                     .size(56.dp)
+                    .onGloballyPositioned { onAddBounds(it.boundsInWindow()) }
                     .clickable(interactionSource = interaction, indication = null) { onAdd() },
                 radius = 28.dp,
                 glowEnabled = true,
@@ -227,7 +229,7 @@ fun NoteScreen(
             ) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Icon(
-                        imageVector = Icons.Rounded.Add,
+                        imageVector = NexioIcons.Add,
                         contentDescription = "新建笔记",
                         tint = colors.textPrimary,
                         modifier = Modifier.size(24.dp)
@@ -259,7 +261,7 @@ private fun NoteTagFilterBar(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(
-                imageVector = Icons.AutoMirrored.Rounded.Label,
+                imageVector = NexioIcons.Label,
                 contentDescription = null,
                 tint = colors.textSecondary,
                 modifier = Modifier.size(16.dp)
@@ -326,20 +328,17 @@ private fun NoteTagChip(
     onClick: () -> Unit
 ) {
     val colors = LocalShuangxuColors.current
-    val shape = RoundedCornerShape(12.dp)
+    val shape = NexioCornerShape(12.dp)
     val interaction = remember { MutableInteractionSource() }
     val pressScale = rememberNexioPressScale(interaction, pressedScale = 0.95f)
     val background by animateNexioColor(
-        targetValue = if (selected) colors.accent else colors.miCardAlt,
-        durationMillis = 200
+        targetValue = if (selected) colors.accent else colors.miCardAlt
     )
     val contentColor by animateNexioColor(
-        targetValue = if (selected) Color.White else colors.textPrimary,
-        durationMillis = 200
+        targetValue = if (selected) Color.White else colors.textPrimary
     )
     val countColor by animateNexioColor(
-        targetValue = if (selected) Color.White.copy(alpha = 0.72f) else colors.textTertiary,
-        durationMillis = 200
+        targetValue = if (selected) Color.White.copy(alpha = 0.72f) else colors.textTertiary
     )
     Row(
         modifier = Modifier
@@ -393,7 +392,7 @@ private fun NoteFilterStatus(
             Box(
                 modifier = Modifier
                     .size(7.dp)
-                    .clip(CircleShape)
+                    .clip(NexioCapsuleShape)
                     .background(colors.accent)
             )
             Spacer(Modifier.width(7.dp))
@@ -417,7 +416,7 @@ private fun NoteFilterStatus(
                         scaleX = clearScale
                         scaleY = clearScale
                     }
-                    .clip(RoundedCornerShape(9.dp))
+                    .clip(NexioCornerShape(9.dp))
                     .background(colors.miCardAlt)
                     .clickable(interactionSource = clearInteraction, indication = null) { onClear() }
                     .padding(horizontal = 9.dp, vertical = 4.dp)

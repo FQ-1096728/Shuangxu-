@@ -13,9 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import com.shuangxu.todo.ui.nexioui.NexioCapsuleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -43,6 +41,8 @@ import com.shuangxu.todo.ui.theme.LocalHighContrast
 import com.shuangxu.todo.ui.theme.LocalReduceTransparency
 import com.shuangxu.todo.ui.theme.LocalShuangxuColors
 import com.shuangxu.todo.ui.theme.animateNexioColor
+import com.shuangxu.todo.ui.theme.NexioIcons
+import com.shuangxu.todo.ui.theme.NexioPalette
 
 /** 二级页面顶栏（返回按钮 + 标题）不含状态栏的高度 */
 val GlassPageHeaderBarHeight: Dp = 64.dp
@@ -70,8 +70,7 @@ fun SoftGlassPageHeader(
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val backBg by animateNexioColor(
-        targetValue = if (pressed) colors.miCardAlt else Color.Transparent,
-        durationMillis = 140
+        targetValue = if (pressed) colors.miCardAlt else Color.Transparent
     )
     Row(
         modifier = modifier
@@ -83,13 +82,13 @@ fun SoftGlassPageHeader(
         Box(
             Modifier
                 .size(40.dp)
-                .clip(CircleShape)
+                .clip(NexioCapsuleShape)
                 .background(backBg)
                 .clickable(interactionSource = interaction, indication = null) { onBack() },
             contentAlignment = Alignment.Center
         ) {
             Icon(
-                Icons.AutoMirrored.Rounded.ArrowBack,
+                NexioIcons.ArrowBack,
                 contentDescription = "返回",
                 tint = colors.miTextPrimary,
                 modifier = Modifier.size(24.dp)
@@ -132,7 +131,7 @@ fun SoftGlassTopChrome(
         isLiveGlassSupported() &&
         !reduceTransparency && !highContrast
 
-    val tint = if (colors.isDark) Color(0xFF121214) else Color(0xFFF4F4F4)
+    val tint = if (colors.isDark) NexioPalette.ChromeTintDark else NexioPalette.ChromeTintLight
     val effects = rememberProgressiveBlurEffects(
         key = "shuangxu_top_chrome_progressive",
         tintColor = tint

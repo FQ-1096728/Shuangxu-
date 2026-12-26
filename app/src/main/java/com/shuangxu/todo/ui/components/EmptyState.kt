@@ -1,14 +1,11 @@
 package com.shuangxu.todo.ui.components
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -22,22 +19,24 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.shuangxu.todo.ui.theme.LocalReduceMotion
+import com.shuangxu.todo.ui.theme.MiuixMotion
 import com.shuangxu.todo.ui.theme.LocalShuangxuColors
+import com.shuangxu.todo.ui.theme.NexioIcons
 
-/** 列表空状态：图标 + 一句说明，各页共用；出现时轻轻上浮淡入 */
+/** 列表空状态：图标 + 一句说明，各页共用；出现时走 miuix `GlassMotion.scaleIn`（0.6 / 0.35s）弹簧落位 */
 @Composable
 fun EmptyState(
     text: String,
     modifier: Modifier = Modifier,
-    icon: ImageVector = Icons.Rounded.CheckCircle
+    icon: ImageVector = NexioIcons.CheckCircle
 ) {
     val colors = LocalShuangxuColors.current
     val reduceMotion = LocalReduceMotion.current
-    // 空态通常由列表清空后出现，做一次短促的上浮淡入而非硬切
+    // 空态通常由列表清空后出现：miuix 表面出现弹簧 scaleIn + 同步淡入
     val enter = remember { Animatable(if (reduceMotion) 1f else 0f) }
     LaunchedEffect(Unit) {
         if (!reduceMotion) {
-            enter.animateTo(1f, spring(dampingRatio = 0.88f, stiffness = 420f))
+            enter.animateTo(1f, MiuixMotion.scaleIn())
         }
     }
     Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -51,7 +50,6 @@ fun EmptyState(
                     val s = 0.94f + 0.06f * t
                     scaleX = s
                     scaleY = s
-                    translationY = (1f - t) * 12.dp.toPx()
                 }
         ) {
             Icon(

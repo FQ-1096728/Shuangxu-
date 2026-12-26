@@ -4,7 +4,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -16,6 +15,7 @@ import com.shuangxu.todo.ui.nexioui.NexioCornerShape
 import com.shuangxu.todo.ui.theme.LocalCornerRadius
 import com.shuangxu.todo.ui.theme.LocalHighContrast
 import com.shuangxu.todo.ui.theme.LocalShuangxuColors
+import com.shuangxu.todo.ui.theme.NexioPalette
 
 /**
  * 小米官方（HyperOS / MiUiX）风格的扁平实色表面（v1.3.4 起事项模块换回此样式）。
@@ -71,7 +71,7 @@ fun Modifier.softGlass(
         GlassTier.Sheet -> colors.glassSheet
     }
     val solidFill = if (highContrast) {
-        if (colors.isDark) Color(0xFF141416) else Color.White
+        if (colors.isDark) NexioPalette.GlassHighContrastDark else Color.White
     } else {
         fill
     }

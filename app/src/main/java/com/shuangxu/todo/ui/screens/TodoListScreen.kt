@@ -15,7 +15,6 @@ import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -33,6 +32,7 @@ import com.shuangxu.todo.ui.components.EmptyState
 import com.shuangxu.todo.ui.components.TodoItemCard
 import com.shuangxu.todo.ui.theme.LocalShuangxuColors
 import com.shuangxu.todo.ui.util.rememberListBottomInset
+import com.shuangxu.todo.ui.nexioui.NexioCornerShape
 
 /**
  * 今日页「按优先级分组」模式里的一段。
@@ -151,7 +151,7 @@ private fun SectionHeader(title: String, count: Int, accent: Color) {
             Modifier
                 .width(3.dp)
                 .height(12.dp)
-                .clip(RoundedCornerShape(2.dp))
+                .clip(NexioCornerShape(2.dp))
                 .background(accent)
         )
         Spacer(Modifier.width(7.dp))

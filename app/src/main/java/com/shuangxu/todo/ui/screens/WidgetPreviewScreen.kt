@@ -17,9 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -53,6 +51,8 @@ import com.shuangxu.todo.ui.util.rememberSystemNav
 import com.shuangxu.todo.widget.WidgetDataHelper
 import com.shuangxu.todo.widget.WidgetKind
 import com.shuangxu.todo.widget.WidgetRefresh
+import com.shuangxu.todo.ui.nexioui.NexioCornerShape
+import com.shuangxu.todo.ui.theme.NexioTheme
 
 /**
  * 小组件预览。
@@ -127,7 +127,7 @@ fun WidgetPreviewScreen(onBack: () -> Unit) {
                 Text(
                     report,
                     fontFamily = FontFamily.Monospace,
-                    fontSize = 11.sp,
+                    fontSize = NexioTheme.textStyles.footnote2.fontSize,
                     lineHeight = 16.sp,
                     color = colors.miTextPrimary,
                     modifier = Modifier.padding(12.dp)
@@ -184,7 +184,7 @@ private fun RealWidgetPreview(kind: WidgetKind, width: Dp, rebuildTick: Int) {
                 Text(
                     "该布局渲染失败，请点「运行自检」查看原因",
                     color = colors.miTextSecondary,
-                    fontSize = 12.sp
+                    fontSize = NexioTheme.textStyles.caption.fontSize
                 )
             } else {
                 Box(modifier = Modifier.width(width).height(height)) {
@@ -226,12 +226,12 @@ private fun ActionPill(
     Box(
         modifier = modifier
             .height(44.dp)
-            .clip(RoundedCornerShape(14.dp))
+            .clip(NexioCornerShape(14.dp))
             .background(background)
             .clickable { onClick() },
         contentAlignment = Alignment.Center
     ) {
-        Text(text, color = contentColor, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+        Text(text, color = contentColor, fontSize = NexioTheme.textStyles.body2.fontSize, fontWeight = FontWeight.SemiBold)
     }
 }
 

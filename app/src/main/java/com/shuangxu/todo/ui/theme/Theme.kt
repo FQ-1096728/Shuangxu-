@@ -1,7 +1,7 @@
 package com.shuangxu.todo.ui.theme
 
 import androidx.compose.foundation.LocalIndication
-import androidx.compose.foundation.shape.RoundedCornerShape
+import com.shuangxu.todo.ui.nexioui.NexioThemeShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
@@ -11,10 +11,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.isSystemInDarkTheme
 
 /** 组件圆角，由设置页滑块控制，全局生效 */
@@ -37,66 +34,71 @@ fun resolveDarkMode(themeMode: Int): Boolean = when (themeMode) {
     else -> isSystemInDarkTheme()
 }
 
-// NexioUI 字号阶梯（NexioTextStyles）：
-// title1 32/40 · title2 24/30 · title3 20/26 · main 17/24 · body1 17/24 · body2 14/19
-// button 17 · footnote1 13/18 · footnote2 11/14 · subtitle 14 Medium · 极小标签 12/16 Medium
-private val ShuangxuTypography = Typography(
-    displayLarge = TextStyle(fontSize = 40.sp, lineHeight = 48.sp, fontWeight = FontWeight.Medium),
-    displayMedium = TextStyle(fontSize = 36.sp, lineHeight = 44.sp, fontWeight = FontWeight.Medium),
-    displaySmall = TextStyle(fontSize = 32.sp, lineHeight = 40.sp, fontWeight = FontWeight.Medium),
-    headlineLarge = TextStyle(fontSize = 28.sp, lineHeight = 36.sp, fontWeight = FontWeight.Medium),
-    headlineMedium = TextStyle(fontSize = 24.sp, lineHeight = 30.sp, fontWeight = FontWeight.Medium),
-    headlineSmall = TextStyle(fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.Medium),
-    titleLarge = TextStyle(fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.Medium),
-    titleMedium = TextStyle(fontSize = 17.sp, lineHeight = 24.sp, fontWeight = FontWeight.Medium),
-    titleSmall = TextStyle(fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium),
-    bodyLarge = TextStyle(fontSize = 17.sp, lineHeight = 24.sp),
-    bodyMedium = TextStyle(fontSize = 14.sp, lineHeight = 19.sp),
-    bodySmall = TextStyle(fontSize = 13.sp, lineHeight = 18.sp),
-    labelLarge = TextStyle(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium),
-    labelMedium = TextStyle(fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium),
-    labelSmall = TextStyle(fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.Medium)
-)
+// NexioUI 字号阶梯（NexioTextStyles）：所有字号统一来自 NexioTheme.textStyles，
+// MaterialTheme.typography 只是同一套令牌的别名映射，页面里不再散写数字 sp。
+private val ShuangxuTypography: Typography = NexioTextStyles().let { t ->
+    Typography(
+        displayLarge = t.displayLarge,
+        displayMedium = t.displayMedium,
+        displaySmall = t.title1,
+        headlineLarge = t.headlineLarge,
+        headlineMedium = t.title2,
+        headlineSmall = t.sectionTitle,
+        titleLarge = t.title3,
+        titleMedium = t.main,
+        titleSmall = t.label,
+        bodyLarge = t.main,
+        bodyMedium = t.body2,
+        bodySmall = t.footnote1,
+        labelLarge = t.subtitle,
+        labelMedium = t.caption,
+        labelSmall = t.footnote2
+    )
+}
 
-// NexioUI 形状阶梯：小控件 8–12dp，卡片 16–20dp，悬浮层 24–28dp
+// NexioUI 形状阶梯：小控件 8–12dp，卡片 16–20dp，悬浮层 24–28dp；全部走 G2 连续曲率圆角
 private val ShuangxuShapes = Shapes(
-    extraSmall = RoundedCornerShape(8.dp),
-    small = RoundedCornerShape(12.dp),
-    medium = RoundedCornerShape(14.dp),
-    large = RoundedCornerShape(20.dp),
-    extraLarge = RoundedCornerShape(24.dp)
+    extraSmall = NexioThemeShape(8.dp),
+    small = NexioThemeShape(12.dp),
+    medium = NexioThemeShape(14.dp),
+    large = NexioThemeShape(20.dp),
+    extraLarge = NexioThemeShape(24.dp)
 )
 
+/**
+ * NexioUI 根主题（使用文档 4.1）：
+ * `NexioTheme(isDark, colorScheme, textStyles, content)` 统一提供语义色板、字号阶梯、
+ * 减弱动态 / 降低透明度 / 高对比度开关与全局按压指示，MaterialTheme 仅作为同令牌的别名映射。
+ */
 @Composable
-fun ShuangxuTheme(
-    themeMode: Int = 0,
+fun NexioTheme(
+    isDark: Boolean = isSystemInDarkTheme(),
+    colorScheme: ShuangxuColors = if (isDark) DarkShuangxuColors else LightShuangxuColors,
+    textStyles: NexioTextStyles = NexioTextStyles(),
     glassScale: Float = 1f,
     content: @Composable () -> Unit
 ) {
-    val dark = resolveDarkMode(themeMode)
-    val colors = if (dark) DarkShuangxuColors else LightShuangxuColors
-
-    val scheme = if (dark) {
+    val scheme = if (isDark) {
         darkColorScheme(
-            primary = colors.accent,
+            primary = colorScheme.accent,
             onPrimary = Color.White,
-            secondary = colors.glowStart,
-            surface = colors.surfaceGlass,
-            onSurface = colors.textPrimary,
-            background = colors.background,
-            onBackground = colors.textPrimary,
-            outline = colors.divider
+            secondary = colorScheme.glowStart,
+            surface = colorScheme.surfaceGlass,
+            onSurface = colorScheme.textPrimary,
+            background = colorScheme.background,
+            onBackground = colorScheme.textPrimary,
+            outline = colorScheme.divider
         )
     } else {
         lightColorScheme(
-            primary = colors.accent,
+            primary = colorScheme.accent,
             onPrimary = Color.White,
-            secondary = colors.glowStart,
-            surface = colors.surfaceGlass,
-            onSurface = colors.textPrimary,
-            background = colors.background,
-            onBackground = colors.textPrimary,
-            outline = colors.divider
+            secondary = colorScheme.glowStart,
+            surface = colorScheme.surfaceGlass,
+            onSurface = colorScheme.textPrimary,
+            background = colorScheme.background,
+            onBackground = colorScheme.textPrimary,
+            outline = colorScheme.divider
         )
     }
 
@@ -104,7 +106,8 @@ fun ShuangxuTheme(
     // 全局按压指示替换为 Nexio 的整块淡色覆盖（非水波纹），一处定义所有可点击控件受益
     val nexioIndication = rememberNexioIndication()
     CompositionLocalProvider(
-        LocalShuangxuColors provides colors,
+        LocalShuangxuColors provides colorScheme,
+        LocalNexioTextStyles provides textStyles,
         LocalGlassScale provides glassScale.coerceIn(0.6f, 1.6f),
         LocalReduceMotion provides reduceMotion,
         LocalReduceTransparency provides reduceTransparency,
@@ -118,4 +121,19 @@ fun ShuangxuTheme(
             content = content
         )
     }
+}
+
+@Composable
+fun ShuangxuTheme(
+    themeMode: Int = 0,
+    glassScale: Float = 1f,
+    content: @Composable () -> Unit
+) {
+    val dark = resolveDarkMode(themeMode)
+    NexioTheme(
+        isDark = dark,
+        colorScheme = if (dark) DarkShuangxuColors else LightShuangxuColors,
+        glassScale = glassScale,
+        content = content
+    )
 }

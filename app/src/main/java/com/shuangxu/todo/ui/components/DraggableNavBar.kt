@@ -1,10 +1,8 @@
 package com.shuangxu.todo.ui.components
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.EaseOut
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -25,14 +23,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.List
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.CalendarMonth
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.WbSunny
+import com.shuangxu.todo.ui.nexioui.NexioCapsuleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -61,6 +52,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
@@ -87,7 +80,9 @@ import com.shuangxu.todo.ui.glass.liquidLens
 import com.shuangxu.todo.ui.glass.rememberChromeGlassStyle
 import com.shuangxu.todo.ui.glass.rememberGlassBackdrop
 import com.shuangxu.todo.ui.glass.rememberLiveGlassEffects
+import com.shuangxu.todo.ui.theme.DecelerateEasing
 import com.shuangxu.todo.ui.theme.LocalHighContrast
+import com.shuangxu.todo.ui.theme.MiuixMotion
 import com.shuangxu.todo.ui.theme.LocalReduceMotion
 import com.shuangxu.todo.ui.theme.LocalReduceTransparency
 import com.shuangxu.todo.ui.theme.LocalShuangxuColors
@@ -98,17 +93,23 @@ import kotlin.math.sign
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
+import com.shuangxu.todo.ui.theme.NexioIcons
+import com.shuangxu.todo.ui.nexioui.NexioCornerShape
+import com.shuangxu.todo.ui.theme.NexioTheme
 
 internal fun pageMeta(page: String): Pair<ImageVector, String> = when (page) {
-    Pages.TODAY -> Icons.Rounded.WbSunny to "今日"
-    Pages.ALL -> Icons.AutoMirrored.Rounded.List to "全部"
-    Pages.DONE -> Icons.Rounded.CheckCircle to "已完成"
-    Pages.CALENDAR -> Icons.Rounded.CalendarMonth to "日历"
-    else -> Icons.AutoMirrored.Rounded.List to "页面"
+    Pages.TODAY -> NexioIcons.WbSunny to "今日"
+    Pages.ALL -> NexioIcons.List to "全部"
+    Pages.DONE -> NexioIcons.CheckCircle to "已完成"
+    Pages.CALENDAR -> NexioIcons.CalendarMonth to "日历"
+    else -> NexioIcons.List to "页面"
 }
 
 /** 底栏选中滑块液态透镜的 AGSL 程序键（与参考项目 LiquidGlassBottomBar 同一个名字）。 */
 private const val LIQUID_SLIDER_LENS_KEY = "ShuangxuLiquidNavSliderLens"
+
+/** 拖动惯性摆动（参考项目 panelOffset）的减速曲线，对齐 miuix 弹层使用的 DecelerateEasing(1.5)。 */
+private val NavPanelEasing = DecelerateEasing(1.5f)
 
 /**
  * 底部导航栏：功能层柔光玻璃材质。
@@ -134,6 +135,8 @@ fun DraggableNavBar(
     onAdd: () -> Unit,
     hapticEnabled: Boolean = true,
     backdrop: GlassBackdrop? = null,
+    /** 新建圆钮在窗口里的位置：供新建面板从按钮位置「果冻」弹出 */
+    onAddBounds: (androidx.compose.ui.geometry.Rect) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val colors = LocalShuangxuColors.current
@@ -191,6 +194,7 @@ fun DraggableNavBar(
         AppleGlassSurface(
             modifier = Modifier
                 .size(56.dp)
+                .onGloballyPositioned { onAddBounds(it.boundsInWindow()) }
                 .clickable(interactionSource = addInteraction, indication = null) { onAdd() },
             radius = 28.dp,
             glowEnabled = true,
@@ -202,7 +206,7 @@ fun DraggableNavBar(
         ) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Icon(
-                    imageVector = Icons.Rounded.Add,
+                    imageVector = NexioIcons.Add,
                     contentDescription = "添加待办",
                     tint = colors.textPrimary,
                     modifier = Modifier.size(24.dp)
@@ -275,7 +279,7 @@ private fun LiquidGlassNavPill(
         val panelOffset by remember(density, barWidthPx) {
             derivedStateOf {
                 val fraction = (offsetAnimation.value / barWidthPx.coerceAtLeast(1f)).fastCoerceIn(-1f, 1f)
-                with(density) { 4.dp.toPx() * fraction.sign * EaseOut.transform(abs(fraction)) }
+                with(density) { 4.dp.toPx() * fraction.sign * NavPanelEasing.transform(abs(fraction)) }
             }
         }
 
@@ -293,7 +297,7 @@ private fun LiquidGlassNavPill(
                     currentIndex = targetIndex
                     animateToValue(targetIndex.toFloat())
                     animationScope.launch {
-                        offsetAnimation.animateTo(0f, spring(1f, 300f, 0.5f))
+                        offsetAnimation.animateTo(0f, MiuixMotion.navShowHide())
                     }
                 },
                 onDrag = { _, dragAmount ->
@@ -548,17 +552,18 @@ private fun MicaNavPill(
                         basePos.snapTo(basePos.value + dragX)
                         dragX = 0f
                     }
+                    // miuix `GlassMotion.navIndicator`：选中指示器落位（0.7 / 0.4s）
                     basePos.animateTo(
                         targetValue = selectedIndex * slotPx,
-                        animationSpec = if (reduceMotion) snap() else spring(dampingRatio = 1f, stiffness = 420f)
+                        animationSpec = if (reduceMotion) snap() else MiuixMotion.navIndicator()
                     )
                 }
             }
 
             val lift by animateFloatAsState(
                 targetValue = if (dragging) 1.04f else 1f,
-                animationSpec = spring(dampingRatio = 1f, stiffness = 900f),
-                label = "nav-pill-lift"
+                animationSpec = if (dragging) MiuixMotion.pressDown() else MiuixMotion.pressUp(),
+                label = "miuix-nav-pill-lift"
             )
             val pillPulse = remember { Animatable(1f) }
             LaunchedEffect(selectedIndex) {
@@ -568,7 +573,7 @@ private fun MicaNavPill(
                     pillPulse.snapTo(1.06f)
                     pillPulse.animateTo(
                         targetValue = 1f,
-                        animationSpec = spring(dampingRatio = 0.72f, stiffness = 520f)
+                        animationSpec = MiuixMotion.default()
                     )
                 }
             }
@@ -650,15 +655,15 @@ private fun MicaNavPill(
                             scaleX = lift * pillPulse.value
                             scaleY = lift * pillPulse.value
                         }
-                        .clip(RoundedCornerShape(pillHeight / 2))
+                        .clip(NexioCornerShape(pillHeight / 2))
                         .background(
                             Color.White.copy(alpha = if (colors.isDark) 0.12f else 0.38f),
-                            RoundedCornerShape(pillHeight / 2)
+                            NexioCornerShape(pillHeight / 2)
                         )
                         .border(
                             1.dp,
                             Color.White.copy(alpha = if (colors.isDark) 0.20f else 0.70f),
-                            RoundedCornerShape(pillHeight / 2)
+                            NexioCornerShape(pillHeight / 2)
                         )
                 )
 
@@ -693,19 +698,18 @@ private fun NavItem(
     val colors = LocalShuangxuColors.current
     val reduceMotion = LocalReduceMotion.current
     val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val pressScale by animateFloatAsState(
-        targetValue = if (pressed) 0.94f else 1f,
-        animationSpec = spring(dampingRatio = 1f, stiffness = 1400f),
-        label = "nav-item-press"
+    // miuix pressDown / pressUp 按压缩放
+    val pressScale = com.shuangxu.todo.ui.theme.rememberNexioPressScale(
+        interactionSource = interaction,
+        pressedScale = 0.94f
     )
 
-    // Nexio 底栏：图标与文字由「未选中 55% → 选中 92%」连续变化，选中图标同步放大到 1.0
+    // miuix `GlassMotion.navContent`（150ms）：选中经过时图标 / 文字的 tint 与放大连续过渡
     val selectProgress by animateFloatAsState(
         targetValue = if (selected) 1f else 0f,
         animationSpec = if (reduceMotion || !animateSelection) snap()
-        else spring(dampingRatio = 0.86f, stiffness = 520f),
-        label = "nav-item-select"
+        else MiuixMotion.navContent(),
+        label = "miuix-nav-item-select"
     )
     val glyph = colors.textPrimary
     val glyphAlpha = 0.55f + (0.92f - 0.55f) * selectProgress
@@ -728,7 +732,7 @@ private fun NavItem(
         Box(
             modifier = Modifier
                 .size(28.dp)
-                .clip(CircleShape),
+                .clip(NexioCapsuleShape),
             contentAlignment = Alignment.Center
         ) {
             Icon(
@@ -746,7 +750,7 @@ private fun NavItem(
         Spacer(Modifier.height(1.dp))
         Text(
             text = label,
-            fontSize = 11.sp,
+            fontSize = NexioTheme.textStyles.footnote2.fontSize,
             lineHeight = 14.sp,
             fontWeight = FontWeight.Medium,
             color = glyph.copy(alpha = glyphAlpha)

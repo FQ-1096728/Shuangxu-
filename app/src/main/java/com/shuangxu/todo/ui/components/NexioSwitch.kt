@@ -3,7 +3,6 @@ package com.shuangxu.todo.ui.components
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -12,7 +11,7 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
+import com.shuangxu.todo.ui.nexioui.NexioCapsuleShape
 import androidx.compose.material3.SliderColors
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.runtime.Composable
@@ -35,17 +34,18 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import com.shuangxu.todo.ui.theme.LocalReduceMotion
 import com.shuangxu.todo.ui.theme.LocalShuangxuColors
+import com.shuangxu.todo.ui.theme.MiuixMotion
 import kotlin.math.abs
 import kotlinx.coroutines.launch
+import com.shuangxu.todo.ui.theme.NexioPalette
 
 /**
- * NexioUI / HyperOS 风格开关（对齐文档 8.1 Switch）：
- * 48×26dp 轨道、20dp 白色 thumb、3dp 内边距；**跟手拖拽 + 甩动吸附 + thumb 拉伸形变**。
- *
- * - 按住拖动时 thumb 跟着手指走，并按进度实时拉长（最多 +6dp），松手按位置 / 甩动速度吸附；
- * - 轻点仍然直接切换（走弹簧动画）；
- * - 打开时轨道用强调蓝（#3482FF / #277AF7），关闭时浅色 #E5E5E5、深色 #505050；
- * - thumb 始终白色并带极轻阴影；「减弱动态」时所有过渡瞬时切换。
+ * HyperOS 风格开关：外观沿用既有 48×26dp 胶囊 + 20dp 白色 thumb，
+ * 动效取自 miuix `basic/Switch.kt`：
+ * - thumb 位移走 `ThumbPositionSpring = folmeSpring(damping = 0.6, response = 0.346s)`，轻微过冲；
+ * - 按住时的拉伸 / 放大走 `ThumbScaleSpring = spring(0.6, 987)`；
+ * - 按压缩放走 `GlassMotion.pressDown / pressUp`（0.99 / 0.15s、0.99 / 0.30s）；
+ * - 打开时轨道用强调蓝，关闭时浅色 #E5E5E5、深色 #505050；「减弱动态」时瞬时切换。
  */
 @Composable
 fun NexioSwitch(
@@ -63,7 +63,7 @@ fun NexioSwitch(
     LaunchedEffect(checked) {
         progress.animateTo(
             targetValue = if (checked) 1f else 0f,
-            animationSpec = if (reduceMotion) snap() else spring(dampingRatio = 0.78f, stiffness = 560f)
+            animationSpec = if (reduceMotion) snap() else MiuixMotion.switchThumbPosition()
         )
     }
 
@@ -75,16 +75,16 @@ fun NexioSwitch(
     // 按压 / 拖拽时整体略缩，thumb 按进度拉伸
     val pressScale by animateFloatAsState(
         targetValue = if (enabled && (pressed || dragging)) 0.96f else 1f,
-        animationSpec = spring(dampingRatio = 1f, stiffness = 1400f),
-        label = "nexio-switch-press"
+        animationSpec = if (enabled && (pressed || dragging)) MiuixMotion.pressDown() else MiuixMotion.pressUp(),
+        label = "miuix-switch-press"
     )
     val stretch by animateFloatAsState(
         targetValue = if (enabled && (pressed || dragging)) 1f else 0f,
-        animationSpec = if (reduceMotion) snap() else spring(dampingRatio = 0.6f, stiffness = 900f),
-        label = "nexio-switch-stretch"
+        animationSpec = if (reduceMotion) snap() else MiuixMotion.switchThumbScale(),
+        label = "miuix-switch-stretch"
     )
 
-    val offTrack = if (colors.isDark) Color(0xFF505050) else Color(0xFFE5E5E5)
+    val offTrack = if (colors.isDark) NexioPalette.SwitchTrackOffDark else NexioPalette.SwitchTrackOffLight
     val trackColor = when {
         !enabled && checked -> colors.accent.copy(alpha = 0.3f)
         !enabled -> offTrack.copy(alpha = 0.5f)
@@ -106,7 +106,7 @@ fun NexioSwitch(
                 scaleX = pressScale
                 scaleY = pressScale
             }
-            .clip(CircleShape)
+            .clip(NexioCapsuleShape)
             .background(trackColor)
             .pointerInput(enabled) {
                 if (!enabled) return@pointerInput
@@ -135,7 +135,7 @@ fun NexioSwitch(
                         scope.launch {
                             progress.animateTo(
                                 targetValue = if (target) 1f else 0f,
-                                animationSpec = if (reduceMotion) snap() else spring(dampingRatio = 0.78f, stiffness = 560f)
+                                animationSpec = if (reduceMotion) snap() else MiuixMotion.switchThumbPosition()
                             )
                         }
                         if (handledDrag) onCheckedChange(target)
@@ -146,7 +146,7 @@ fun NexioSwitch(
                         scope.launch {
                             progress.animateTo(
                                 targetValue = if (checked) 1f else 0f,
-                                animationSpec = if (reduceMotion) snap() else spring(dampingRatio = 0.78f, stiffness = 560f)
+                                animationSpec = if (reduceMotion) snap() else MiuixMotion.switchThumbPosition()
                             )
                         }
                     }
@@ -165,12 +165,12 @@ fun NexioSwitch(
                 .size(width = with(density) { thumbWidthPx.toDp() }, height = 20.dp)
                 .shadow(
                     elevation = 2.dp,
-                    shape = CircleShape,
+                    shape = NexioCapsuleShape,
                     clip = false,
-                    ambientColor = Color(0x33000000),
-                    spotColor = Color(0x33000000)
+                    ambientColor = NexioPalette.SwitchShadow,
+                    spotColor = NexioPalette.SwitchShadow
                 )
-                .clip(CircleShape)
+                .clip(NexioCapsuleShape)
                 .background(Color.White)
         )
     }

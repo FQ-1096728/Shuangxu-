@@ -1,7 +1,6 @@
 package com.shuangxu.todo.ui.glass
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.MutatorMutex
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -20,6 +19,7 @@ import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.util.fastFirstOrNull
+import com.shuangxu.todo.ui.theme.folmeSpring
 import kotlin.math.abs
 import kotlin.time.Clock
 import kotlinx.coroutines.CoroutineScope
@@ -28,8 +28,11 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /**
- * 带阻尼与按压缩放的可拖动数值动画（移植自参考项目使用的 NexioUI `interaction/DampedDragAnimation.kt`，
- * 原实现复刻自 AndroidLiquidGlass-kmp）。底栏选中滑块与液态透镜的按压缩放、拖动跟手、松手回弹都由它驱动。
+ * 带阻尼与按压缩放的可拖动数值动画：保留跟手 / 惯性 / 按压缩放行为，
+ * 速度、落位与按压弹簧统一换成 miuix `GlassMotion` 规格：
+ * - 选中滑块移动：`navIndicator`（0.7 / 0.4s）；
+ * - 速度衰减：`default`（0.95 / 0.35s）；
+ * - 按压放大与回弹：`pressDown`（0.99 / 0.15s）→ `pressUp`（0.99 / 0.30s）。
  *
  * @param animationScope 驱动所有动画的作用域。
  * @param initialValue 初始值。
@@ -54,15 +57,15 @@ class DampedDragAnimation(
 ) {
 
     private val valueAnimationSpec =
-        spring<Float>(1f, 1000f, visibilityThreshold)
+        folmeSpring(damping = 0.7f, response = 0.4f, visibilityThreshold = visibilityThreshold)
     private val velocityAnimationSpec =
-        spring(0.5f, 300f, visibilityThreshold * 10f)
-    private val pressProgressAnimationSpec =
-        spring(1f, 1000f, 0.001f)
-    private val scaleXAnimationSpec =
-        spring(0.6f, 250f, 0.001f)
-    private val scaleYAnimationSpec =
-        spring(0.7f, 250f, 0.001f)
+        folmeSpring(damping = 0.95f, response = 0.35f, visibilityThreshold = visibilityThreshold * 10f)
+    private val pressDownSpec =
+        folmeSpring(damping = 0.99f, response = 0.15f, visibilityThreshold = 0.001f)
+    private val pressUpSpec =
+        folmeSpring(damping = 0.99f, response = 0.3f, visibilityThreshold = 0.001f)
+    private val scaleXAnimationSpec = pressDownSpec
+    private val scaleYAnimationSpec = pressDownSpec
 
     private val valueAnimation =
         Animatable(initialValue, visibilityThreshold)
@@ -111,7 +114,7 @@ class DampedDragAnimation(
     fun press() {
         velocityTracker.resetTracking()
         animationScope.launch {
-            launch { pressProgressAnimation.animateTo(1f, pressProgressAnimationSpec) }
+            launch { pressProgressAnimation.animateTo(1f, pressDownSpec) }
             launch { scaleXAnimation.animateTo(pressedScale, scaleXAnimationSpec) }
             launch { scaleYAnimation.animateTo(pressedScale, scaleYAnimationSpec) }
         }
@@ -127,9 +130,9 @@ class DampedDragAnimation(
                     .filter { abs(it - valueAnimation.targetValue) < threshold }
                     .first()
             }
-            launch { pressProgressAnimation.animateTo(0f, pressProgressAnimationSpec) }
-            launch { scaleXAnimation.animateTo(initialScale, scaleXAnimationSpec) }
-            launch { scaleYAnimation.animateTo(initialScale, scaleYAnimationSpec) }
+            launch { pressProgressAnimation.animateTo(0f, pressUpSpec) }
+            launch { scaleXAnimation.animateTo(initialScale, pressUpSpec) }
+            launch { scaleYAnimation.animateTo(initialScale, pressUpSpec) }
         }
     }
 

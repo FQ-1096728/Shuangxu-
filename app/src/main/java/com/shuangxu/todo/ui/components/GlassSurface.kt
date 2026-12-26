@@ -5,7 +5,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -21,6 +20,8 @@ import com.shuangxu.todo.ui.theme.LocalCornerRadius
 import com.shuangxu.todo.ui.theme.LocalHighContrast
 import com.shuangxu.todo.ui.theme.LocalReduceTransparency
 import com.shuangxu.todo.ui.theme.LocalShuangxuColors
+import com.shuangxu.todo.ui.nexioui.NexioCornerShape
+import com.shuangxu.todo.ui.theme.NexioPalette
 
 /**
  * 液态玻璃面板（通用）。
@@ -39,16 +40,16 @@ fun GlassSurface(
     val colors = LocalShuangxuColors.current
     val reduceTransparency = LocalReduceTransparency.current
     val highContrast = LocalHighContrast.current
-    val shape = RoundedCornerShape(radius)
+    val shape = NexioCornerShape(radius)
 
-    val base = if (colors.isDark) Color(0xFF1C1C1E) else Color(0xFFFAFAFC)
+    val base = if (colors.isDark) NexioPalette.GlassBaseDark else NexioPalette.GlassBaseLight
     val fillAlpha = when {
         highContrast -> 1f
         reduceTransparency -> if (colors.isDark) 0.94f else 0.96f
         colors.isDark -> 0.72f
         else -> 0.80f
     }
-    val shadowColor = if (colors.isDark) Color(0x99000000) else Color(0x24000000)
+    val shadowColor = if (colors.isDark) NexioPalette.ShadowDeep else NexioPalette.ShadowSoft
 
     Box(
         modifier = modifier.then(
@@ -68,7 +69,7 @@ fun GlassSurface(
                             brush = Brush.horizontalGradient(
                                 listOf(
                                     Color.Transparent,
-                                    if (colors.isDark) Color(0x59FFFFFF) else Color(0xCCFFFFFF),
+                                    if (colors.isDark) NexioPalette.SheenStrongDark else NexioPalette.SheenStrongLight,
                                     Color.Transparent
                                 )
                             ),
@@ -84,9 +85,9 @@ fun GlassSurface(
                     } else {
                         Brush.linearGradient(
                             colors = listOf(
-                                if (colors.isDark) Color(0x66FFFFFF) else Color(0xA6FFFFFF),
-                                if (colors.isDark) Color(0x26FFFFFF) else Color(0x1F000000),
-                                if (colors.isDark) Color(0x40FFFFFF) else Color(0x80FFFFFF)
+                                if (colors.isDark) NexioPalette.HairlineStrongDark else NexioPalette.HairlineStrongLight,
+                                if (colors.isDark) NexioPalette.HairlineMidDark else NexioPalette.HairlineSoftLight,
+                                if (colors.isDark) NexioPalette.HairlineEdgeDark else NexioPalette.HairlineEdgeLight
                             ),
                             start = Offset.Zero,
                             end = Offset.Infinite
