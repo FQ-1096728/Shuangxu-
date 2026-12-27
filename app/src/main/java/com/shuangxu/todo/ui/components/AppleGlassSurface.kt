@@ -78,6 +78,8 @@ fun AppleGlassSurface(
     shaderKey: String = "shuangxu_glass_surface",
     /** true = 连续胶囊（圆形 / 椭圆按钮）；false = 按 [radius] 的连续圆角矩形。 */
     capsule: Boolean = false,
+    /** 是否加入柔光融球组：与相邻玻璃（导航胶囊 ↔ 新建圆钮）间隙小于 reach 时融成一体。 */
+    melt: Boolean = false,
     tone: GlassTone = BrightLargeTone,
     fill: GlassFill = BarFill,
     content: @Composable BoxScope.() -> Unit
@@ -100,36 +102,8 @@ fun AppleGlassSurface(
         pressedScale = 0.96f
     )
 
-    // ① 优先走 HYPEROS_GLASS.md 的框架柔光玻璃（真实 View，系统绘制材质）；
-    //    方法不存在（非小米 / 旧系统）或降低透明度 / 高对比度时跳过，走 ② 自绘 SoftGlass 或 ③ 云母实色。
-    val platformGlass = remember { com.shuangxu.todo.ui.glass.HyperOSGlass.isAvailable() }
-    if (platformGlass && !reduceTransparency && !highContrast) {
-        val density = LocalDensity.current
-        val radiusPx = with(density) { if (capsule) 0f else radius.toPx() }
-        com.shuangxu.todo.ui.glass.HyperOSGlassHost(
-            modifier = modifier
-                .graphicsLayer {
-                    scaleX = pressScale
-                    scaleY = pressScale
-                }
-                .then(
-                    if (glowEnabled) {
-                        Modifier.shadow(
-                            elevation = shadowElevation(if (colors.isDark) 22.dp else 16.dp, scale),
-                            shape = NexioCornerShape(radius),
-                            clip = false,
-                            ambientColor = Color.Black.copy(alpha = if (colors.isDark) 0.42f else 0.14f),
-                            spotColor = Color.Black.copy(alpha = if (colors.isDark) 0.42f else 0.14f)
-                        )
-                    } else Modifier
-                ),
-            cornerRadiusPx = radiusPx,
-            capsule = capsule,
-            content = content
-        )
-        return
-    }
-
+    // ① 有采样源且实时玻璃可用时，统一走 SoftGlass `drawBackdrop`（与导航胶囊同一条材质链，
+    //    外观保持一致，并可开启 melt 融球）。不再在这里分流到框架玻璃，否则导航栏与圆钮会两种材质。
     if (glassActive) {
         val activeBackdrop = backdrop!!
         // 形状只由半径决定：胶囊用 50% 连续圆角，其余用连续圆角矩形（G2 场）
@@ -146,7 +120,7 @@ fun AppleGlassSurface(
             blurRadius = blurRadius,
             radiusPx = radiusPx
         )
-        val shadowBlock: () -> Shadow? = remember(glowEnabled) {
+        val shadowBlock: () -> Shadow? = remember(glowEnabled, colors.isDark) {
             if (glowEnabled) {
                 {
                     Shadow(
@@ -173,7 +147,39 @@ fun AppleGlassSurface(
                 effects = effects,
                 shadow = shadowBlock,
                 layerBlock = layerBlock,
+                melt = melt,
             ),
+            content = content
+        )
+        return
+    }
+
+    // ② 无采样源或系统不支持实时玻璃（Android 12 以下 / 降低透明度 / 高对比度）时，
+    //    再尝试 HYPEROS_GLASS.md 的框架柔光玻璃（真实 View，系统绘制材质）；
+    //    方法不存在（非小米 / 旧系统）时落到 ③ 云母实色。
+    val platformGlass = remember { com.shuangxu.todo.ui.glass.HyperOSGlass.isAvailable() }
+    if (platformGlass && !reduceTransparency && !highContrast) {
+        val density = LocalDensity.current
+        val radiusPx = with(density) { if (capsule) 0f else radius.toPx() }
+        com.shuangxu.todo.ui.glass.HyperOSGlassHost(
+            modifier = modifier
+                .graphicsLayer {
+                    scaleX = pressScale
+                    scaleY = pressScale
+                }
+                .then(
+                    if (glowEnabled) {
+                        Modifier.shadow(
+                            elevation = shadowElevation(if (colors.isDark) 22.dp else 16.dp, scale),
+                            shape = NexioCornerShape(radius),
+                            clip = false,
+                            ambientColor = Color.Black.copy(alpha = if (colors.isDark) 0.42f else 0.14f),
+                            spotColor = Color.Black.copy(alpha = if (colors.isDark) 0.42f else 0.14f)
+                        )
+                    } else Modifier
+                ),
+            cornerRadiusPx = radiusPx,
+            capsule = capsule,
             content = content
         )
         return

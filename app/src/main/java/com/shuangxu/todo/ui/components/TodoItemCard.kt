@@ -11,6 +11,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -30,6 +31,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -41,6 +43,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.shuangxu.todo.data.Milestone
 import com.shuangxu.todo.data.Todo
 import com.shuangxu.todo.ui.theme.LocalReduceMotion
 import com.shuangxu.todo.ui.theme.LocalShuangxuColors
@@ -79,6 +82,8 @@ fun TodoItemCard(
     onEdit: () -> Unit = {},
     onDuplicate: () -> Unit = {},
     onDelete: () -> Unit = {},
+    /** 勾选 / 取消长期任务的某一个里程碑（逐项完成，不进入卡片展开逻辑） */
+    onToggleMilestone: (Milestone) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val colors = LocalShuangxuColors.current
@@ -218,6 +223,17 @@ fun TodoItemCard(
                     modifier = Modifier
                         .size(18.dp)
                         .graphicsLayer { rotationZ = rotation }
+                )
+            }
+
+            // 里程碑拆解：放在可展开头部之外，点某一步只勾选那一步，不会顺带展开卡片
+            if (todo.isLongTerm && todo.hasMilestones) {
+                MilestoneList(
+                    todo = todo,
+                    onToggleMilestone = onToggleMilestone,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 66.dp, end = 14.dp, bottom = 12.dp)
                 )
             }
 
@@ -407,21 +423,28 @@ private fun HabitMeta(todo: Todo) {
 private fun LongTermMeta(todo: Todo) {
     val colors = LocalShuangxuColors.current
     val reduceMotion = LocalReduceMotion.current
+    // 有里程碑拆解时，进度条反映「里程碑完成了几步」，而不是时间过了多少
+    val byMilestones = todo.hasMilestones
+    val targetProgress = if (byMilestones) todo.milestoneProgress else todo.spanProgress
     // 进度推进与颜色切换做平滑过渡，不直接把宽度硬跳
     val progress by animateFloatAsState(
-        targetValue = todo.spanProgress.coerceIn(0f, 1f),
+        targetValue = targetProgress.coerceIn(0f, 1f),
         animationSpec = if (reduceMotion) snap() else MiuixMotion.sliderSettling(),
         label = "miuix-span-progress"
     )
     val barColor by animateNexioColor(
-        targetValue = if (todo.isSpanOverdue) colors.danger else colors.accent
+        targetValue = when {
+            byMilestones && todo.allMilestonesDone -> colors.success
+            !byMilestones && todo.isSpanOverdue -> colors.danger
+            else -> colors.accent
+        }
     )
     Spacer(Modifier.height(4.dp))
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(
             text = formatSpanRange(todo.spanStartDay, todo.spanEndDay),
             style = MaterialTheme.typography.labelMedium,
-            color = if (todo.isSpanOverdue) colors.danger else colors.accent
+            color = if (!byMilestones && todo.isSpanOverdue) colors.danger else colors.accent
         )
         val dayInfo = when {
             todo.isSpanOverdue -> "已结束"
@@ -434,6 +457,14 @@ private fun LongTermMeta(todo: Todo) {
                 text = " · $dayInfo",
                 style = MaterialTheme.typography.labelMedium,
                 color = colors.miTextSecondary
+            )
+        }
+        if (byMilestones) {
+            Text(
+                text = " · 里程碑 ${todo.milestoneDoneCount}/${todo.milestoneList.size}",
+                style = MaterialTheme.typography.labelMedium,
+                color = if (todo.allMilestonesDone) colors.success else colors.accent,
+                fontWeight = FontWeight.SemiBold
             )
         }
         Spacer(Modifier.weight(1f))
@@ -462,5 +493,91 @@ private fun LongTermMeta(todo: Todo) {
                 .clip(NexioCornerShape(2.dp))
                 .background(barColor)
         )
+    }
+}
+
+/**
+ * 长期任务的里程碑清单：每一步一行，左侧圆形勾选圈、右侧标题，点整行切换完成状态。
+ * 已完成的步骤加删除线并淡为次文字色；全部勾完时整条清单收束为成功色。
+ */
+@Composable
+private fun MilestoneList(
+    todo: Todo,
+    onToggleMilestone: (Milestone) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colors = LocalShuangxuColors.current
+    val reduceMotion = LocalReduceMotion.current
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        todo.milestoneList.forEach { milestone ->
+            key(milestone.id) {
+            val interaction = remember { MutableInteractionSource() }
+            val pressScale = rememberNexioPressScale(interaction, pressedScale = 0.98f)
+            val circleColor by animateNexioColor(
+                targetValue = if (milestone.done) colors.success else colors.textTertiary.copy(alpha = 0.55f)
+            )
+            val titleColor by animateNexioColor(
+                targetValue = if (milestone.done) colors.miTextSecondary else colors.miTextPrimary
+            )
+            val checkScale by animateFloatAsState(
+                targetValue = if (milestone.done) 1f else 0.7f,
+                animationSpec = if (reduceMotion) snap() else MiuixMotion.scaleIn(),
+                label = "miuix-milestone-check"
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .graphicsLayer {
+                        scaleX = pressScale
+                        scaleY = pressScale
+                    }
+                    .clip(NexioCornerShape(10.dp))
+                    .background(if (milestone.done) Color.Transparent else colors.miCardAlt.copy(alpha = 0.7f))
+                    .clickable(interactionSource = interaction, indication = null) { onToggleMilestone(milestone) }
+                    .padding(horizontal = 8.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                // 中空圆形勾选圈：未完成只有描边，完成后填充成功色并弹出对勾
+                Box(
+                    modifier = Modifier
+                        .size(18.dp)
+                        .clip(NexioCapsuleShape)
+                        .background(if (milestone.done) circleColor else Color.Transparent)
+                        .then(
+                            if (milestone.done) Modifier
+                            else Modifier.border(1.5.dp, circleColor, NexioCapsuleShape)
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (milestone.done) {
+                        Icon(
+                            imageVector = NexioIcons.Check,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier
+                                .size(13.dp)
+                                .graphicsLayer {
+                                    scaleX = checkScale
+                                    scaleY = checkScale
+                                }
+                        )
+                    }
+                }
+                Spacer(Modifier.width(9.dp))
+                Text(
+                    text = milestone.title,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = titleColor,
+                    textDecoration = if (milestone.done) TextDecoration.LineThrough else null,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+            }
+        }
     }
 }

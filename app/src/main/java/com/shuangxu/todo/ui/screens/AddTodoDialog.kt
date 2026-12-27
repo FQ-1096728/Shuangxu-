@@ -65,11 +65,15 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -83,20 +87,22 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.Velocity
 import com.shuangxu.todo.ui.nexioui.NexioOverlayDialog
 import androidx.compose.ui.window.DialogProperties
+import com.shuangxu.todo.data.Milestone
 import com.shuangxu.todo.data.Note
 import com.shuangxu.todo.data.Todo
 import com.shuangxu.todo.ui.components.NexioSwitch
-import com.shuangxu.todo.ui.glass.liquidCardPath
+import com.shuangxu.todo.ui.glass.liquidMorphFrame
+import com.shuangxu.todo.ui.glass.liquidMorphPath
 import com.shuangxu.todo.ui.glass.rememberDialogExitTransition
 import com.shuangxu.todo.ui.glass.smoothStep
 import com.shuangxu.todo.ui.nexioui.NexioButton
 import com.shuangxu.todo.ui.nexioui.NexioChip
 import com.shuangxu.todo.ui.nexioui.NexioCornerShape
 import com.shuangxu.todo.ui.nexioui.NexioDialogCard
+import com.shuangxu.todo.ui.nexioui.NexioIconButton
 import com.shuangxu.todo.ui.nexioui.NexioProgressBar
 import com.shuangxu.todo.ui.nexioui.NexioSegment
 import com.shuangxu.todo.ui.nexioui.NexioSegmentedControl
@@ -116,8 +122,6 @@ import com.shuangxu.todo.util.formatShortDate
 import com.shuangxu.todo.util.formatSpanRange
 import com.shuangxu.todo.util.startOfDay
 import java.util.Calendar
-import kotlin.math.PI
-import kotlin.math.sin
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import com.shuangxu.todo.ui.theme.NexioIcons
@@ -177,7 +181,9 @@ data class TodoDraft(
     /** 打卡任务的每日提醒时间（当天第几分钟），-1 表示不提醒 */
     val remindMinuteOfDay: Int = -1,
     /** 提醒方式：通知 / 系统闹钟 */
-    val alarmStyle: String = Todo.ALARM_NOTIFICATION
+    val alarmStyle: String = Todo.ALARM_NOTIFICATION,
+    /** 长期任务的里程碑拆解（只保留标题非空的条目；其它类型为空） */
+    val milestones: List<Milestone> = emptyList()
 )
 
 /** 任务类型选项：单次 / 长期 / 打卡 */
@@ -275,6 +281,8 @@ fun AddTodoDialog(
     }
     var selectedTags by remember { mutableStateOf(initialNote?.tags ?: initial?.tags ?: emptyList()) }
     var pinned by remember { mutableStateOf(initialNote?.pinned ?: initial?.pinned ?: false) }
+    /** 长期任务的里程碑拆解：编辑时保留已有条目的 id / 完成状态，只改标题或增删 */
+    var milestones by remember { mutableStateOf(initial?.milestoneList ?: emptyList()) }
     var showTimeSheet by remember { mutableStateOf<Int?>(null) }
     var showCustomTag by remember { mutableStateOf(false) }
     var customTagInput by remember { mutableStateOf("") }
@@ -313,10 +321,10 @@ fun AddTodoDialog(
             (kind != Todo.KIND_LONGTERM || (spanStart > 0L && spanEnd >= spanStart))
     }
 
-    // ── 新建页「按钮液化卡片」过渡 ─────────────────────────────────────────────
-    // 打开：圆角卡片从触发按钮的位置与尺寸出发，沿微欠阻尼弹簧长成整张面板
-    //      （途中保持大圆角、落位只有极轻的挤压，内容随进度渐显）；
-    // 返回：同一条进度沿临界阻尼弹簧反向缩回按钮 —— 更慢、更柔、零回弹。
+    // ── 新建页「按钮液化」过渡 ─────────────────────────────────────────────────
+    // 打开：新建按钮本身像一滴圆形液体撑开，整个放大过程保持正圆 / 胶囊形态（不出现方形四角），
+    //      长满整张面板后才把圆角收成面板自身轮廓，内容在接近面板大小时渐显；
+    // 返回：同一条进度沿临界阻尼弹簧反向松开圆角、缩回圆钮 —— 更慢、更柔、零回弹。
     // 单条 Animatable 是唯一进度源：随时可以被打断、反向或重来，不会叠加两套动画；
     // 它同时被主页背景模糊读取（见 HomeScreen 的 graphicsLayer），模糊与过渡天然同步。
     val density = LocalDensity.current
@@ -333,6 +341,8 @@ fun AddTodoDialog(
     var transitionJob by remember { mutableStateOf<Job?>(null) }
     var pendingSubmit by remember { mutableStateOf<(() -> Unit)?>(null) }
     val latestOnDismiss by rememberUpdatedState(onDismiss)
+    /** 起点画在圆钮中心的加号（替代逐渐淡出的真实按钮），绘制期随液化进度淡出 */
+    val addGlyphPainter = rememberVectorPainter(NexioIcons.Add)
 
     fun playOpenLiquid() {
         // 已经完整打开且没有在关闭：重复的新建点击直接忽略，避免重启动画造成闪烁
@@ -476,6 +486,13 @@ fun AddTodoDialog(
                             Todo.ALARM_CLOCK
                         } else {
                             Todo.ALARM_NOTIFICATION
+                        },
+                        milestones = if (kind == Todo.KIND_LONGTERM) {
+                            milestones
+                                .map { it.copy(title = it.title.trim()) }
+                                .filter { it.title.isNotEmpty() }
+                        } else {
+                            emptyList()
                         }
                     )
                 )
@@ -513,7 +530,7 @@ fun AddTodoDialog(
         }
     }
 
-    // 面板最终落位矩形（窗口坐标）：液化卡片从触发按钮的位置/尺寸缩放、平移到它
+    // 面板最终落位矩形（窗口坐标）：液化轮廓根据它和触发按钮的位置反推每一帧形状
     var panelRect by remember { mutableStateOf(Rect.Zero) }
 
     NexioOverlayDialog(
@@ -530,8 +547,16 @@ fun AddTodoDialog(
                     .fillMaxSize()
                     .drawBehind {
                         val dim = if (colors.isDark) 0.6f else 0.3f
-                        // 遮罩与卡片同步：卡片淡尽（p≈0.14）时基本已回到全透，不再留一层压暗尾巴
-                        drawRect(Color.Black.copy(alpha = dim * smoothStep(0.10f, 0.62f, liquidProgress.value)))
+                        // 遮罩与液化同步：方块开始拉开成面板时渐暗，缩回方块时先一步淡尽
+                        drawRect(
+                            Color.Black.copy(
+                                alpha = dim * smoothStep(
+                                    MiuixLiquidCardMotion.DimStart,
+                                    MiuixLiquidCardMotion.DimEnd,
+                                    liquidProgress.value
+                                )
+                            )
+                        )
                     }
                     .clickable(interactionSource = null, indication = null) { requestClose() }
             )
@@ -553,66 +578,84 @@ fun AddTodoDialog(
                     .fillMaxHeight(sheetFraction)
                     .onGloballyPositioned { panelRect = it.boundsInWindow() }
             ) {
-            // 液化卡片：整块圆角面板按弹簧进度从触发按钮位置/尺寸长到最终落位。
-            // 缩放 + 平移只写图层（不进重组），飞行中圆角被非等比缩放拉成胶囊 / 椭圆，
-            // 落位过冲时再带一次横向略鼓、纵向略压的果冻回弹；底色、圆角与裁剪都在绘制阶段按进度求值。
+            // 液化轮廓：在绘制阶段按弹簧进度求出「圆形按钮 → 圆角胶囊 → 整张面板」每一帧的轮廓。
+            // 不缩放内容图层：轮廓在面板局部坐标系里直接画，圆角与四边鼓胀都按真实像素计算；
+            // 长大阶段圆角恒为短边一半（正圆 / 胶囊），长满面板后才收成面板圆角，中途不会出现四角。
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .graphicsLayer {
-                        val r = panelRect
-                        val p = liquidProgress.value.coerceIn(0f, 1.08f)
-                        if (r.width <= 0f || r.height <= 0f) {
-                            alpha = 0f
-                        } else {
-                            // 起点：触发按钮矩形；外部入口没有按钮坐标时退回面板底部居中的 56dp 虚拟按钮
-                            val anchor = addOrigin?.takeIf { it.width > 0f && it.height > 0f }
-                                ?: Rect(
-                                    r.left + r.width / 2f - 28.dp.toPx(),
-                                    r.bottom - 56.dp.toPx(),
-                                    r.left + r.width / 2f + 28.dp.toPx(),
-                                    r.bottom
-                                )
-                            val sx0 = (anchor.width / r.width).coerceIn(0.04f, 0.6f)
-                            val sy0 = (anchor.height / r.height).coerceIn(0.04f, 0.6f)
-                            val sx = sx0 + (1f - sx0) * p
-                            val sy = sy0 + (1f - sy0) * p
-                            // 果冻回弹：弹簧落位过冲（p > 1）时横向略鼓、纵向略压；
-                            // 飞行中段（0 < p < 1）再叠一点侧向流动鼓胀，形成液滴撑开又收拢的观感
-                            val settle = (p - 1f).coerceAtLeast(0f).coerceAtMost(0.08f) *
-                                MiuixLiquidCardMotion.JellySquash
-                            val flow = sin(PI.toFloat() * p.coerceIn(0f, 1f)) *
-                                MiuixLiquidCardMotion.FlightBulge
-                            val squash = settle + flow
-                            scaleX = sx * (1f + squash)
-                            scaleY = sy * (1f - squash * 0.8f)
-                            val remain = 1f - p
-                            translationX = (anchor.center.x - r.center.x) * remain
-                            translationY = (anchor.center.y - r.center.y) * remain
-                            transformOrigin = TransformOrigin(0.5f, 0.5f)
-                            alpha = smoothStep(0f, 0.14f, p)
-                        }
-                    }
                     .drawWithContent {
                         val p = liquidProgress.value
-                        val rp = smoothStep(0f, 1f, p)
-                        // 起点角半径 = 面板半宽（配合缩放后在按钮处就是胶囊 / 圆形）；
-                        // 落位后回到真实面板圆角：上角 radius + 10dp，下角贴底为 0
-                        val startCorner = (size.width / 2f).toDp()
-                        val topCorner = lerp(startCorner, radius + 10.dp, rp)
-                        val bottomCorner = lerp(startCorner, 0.dp, rp)
-                        val path = liquidCardPath(size, topCorner, bottomCorner, this)
-                        // 宽屏侧栏的强调色圆钮：起始按强调色交接，展开途中淡回面板底色
+                        val panelWindow = panelRect
+                        if (panelWindow.width <= 0f || panelWindow.height <= 0f || size.width <= 0f) return@drawWithContent
+
+                        // 起点：触发按钮矩形；外部入口没有按钮坐标时退回面板底部居中的 56dp 虚拟按钮
+                        val anchorWindow = addOrigin?.takeIf { it.width > 0f && it.height > 0f }
+                            ?: Rect(
+                                panelWindow.left + panelWindow.width / 2f - 28.dp.toPx(),
+                                panelWindow.bottom - 56.dp.toPx(),
+                                panelWindow.left + panelWindow.width / 2f + 28.dp.toPx(),
+                                panelWindow.bottom
+                            )
+                        // 绘制节点局部坐标 = 窗口坐标 - 面板最终左上角（面板尺寸即本节点尺寸）
+                        val anchor = Rect(
+                            anchorWindow.left - panelWindow.left,
+                            anchorWindow.top - panelWindow.top,
+                            anchorWindow.right - panelWindow.left,
+                            anchorWindow.bottom - panelWindow.top
+                        )
+                        val panel = Rect(0f, 0f, size.width, size.height)
+                        val frame = liquidMorphFrame(
+                            anchor = anchor,
+                            panel = panel,
+                            panelTopCorner = (radius + 10.dp).toPx(),
+                            progress = p
+                        )
+                        val path = liquidMorphPath(frame)
+
+                        // 底色：宽屏侧栏的强调色圆钮从强调色交接，液化展开途中淡回面板底色
                         val surface = if (addOriginAccent) {
                             androidx.compose.ui.graphics.lerp(
                                 colors.accent,
                                 colors.sheetBackground,
-                                smoothStep(0.06f, 0.62f, p)
+                                smoothStep(
+                                    MiuixLiquidCardMotion.SurfaceFadeStart,
+                                    MiuixLiquidCardMotion.SurfaceFadeEnd,
+                                    p
+                                )
                             )
                         } else {
                             colors.sheetBackground
                         }
                         drawPath(path, surface)
+
+                        // 圆钮上的加号：起点与真实按钮重合，随液化膨大淡出，之后由面板内容接管
+                        val glyphAlpha = 1f - smoothStep(
+                            MiuixLiquidCardMotion.GlyphFadeStart,
+                            MiuixLiquidCardMotion.GlyphFadeEnd,
+                            p
+                        )
+                        if (glyphAlpha > 0.004f) {
+                            val glyphSide = 24.dp.toPx() * (
+                                1f + 0.12f * smoothStep(0f, MiuixLiquidCardMotion.GrowEnd, p)
+                                )
+                            val glyphTopLeft = Offset(
+                                frame.rect.center.x - glyphSide / 2f,
+                                frame.rect.center.y - glyphSide / 2f
+                            )
+                            translate(left = glyphTopLeft.x, top = glyphTopLeft.y) {
+                                with(addGlyphPainter) {
+                                    draw(
+                                        size = Size(glyphSide, glyphSide),
+                                        alpha = glyphAlpha,
+                                        colorFilter = ColorFilter.tint(
+                                            if (addOriginAccent) Color.White else colors.textPrimary
+                                        )
+                                    )
+                                }
+                            }
+                        }
+
                         clipPath(path) {
                             this@drawWithContent.drawContent()
                         }
@@ -931,6 +974,73 @@ fun AddTodoDialog(
                             modifier = Modifier.fillMaxWidth(),
                             height = 40.dp,
                             cornerRadius = 13.dp
+                        )
+
+                        Spacer(Modifier.height(18.dp))
+                        SectionLabel("里程碑拆解（可选）")
+                        Text(
+                            text = "把长期目标拆成几步，之后在卡片上可以逐项勾选完成；全部勾完，任务就完成了。",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = colors.textSecondary
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        milestones.forEachIndexed { index, milestone ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(bottom = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                // 序号圆点：明确这是第几步
+                                Box(
+                                    modifier = Modifier
+                                        .size(24.dp)
+                                        .clip(NexioCapsuleShape)
+                                        .background(colors.accentSoft),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = (index + 1).toString(),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = colors.accent,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                                Spacer(Modifier.width(8.dp))
+                                NexioTextField(
+                                    value = milestone.title,
+                                    onValueChange = { input ->
+                                        milestones = milestones.map {
+                                            if (it.id == milestone.id) it.copy(title = input) else it
+                                        }
+                                    },
+                                    placeholder = "第 ${index + 1} 步要达成什么",
+                                    modifier = Modifier.weight(1f),
+                                    textStyle = TextStyle(
+                                        fontSize = NexioTheme.textStyles.field.fontSize,
+                                        color = colors.textPrimary
+                                    ),
+                                    cornerRadius = 16.dp
+                                )
+                                Spacer(Modifier.width(4.dp))
+                                NexioIconButton(
+                                    icon = NexioIcons.Close,
+                                    contentDescription = "删除第 ${index + 1} 个里程碑",
+                                    onClick = { milestones = milestones.filterNot { it.id == milestone.id } },
+                                    size = 36.dp,
+                                    iconSize = 18.dp,
+                                    contentColor = colors.textTertiary
+                                )
+                            }
+                        }
+                        NexioButton(
+                            text = if (milestones.isEmpty()) "添加里程碑" else "再加一步",
+                            icon = NexioIcons.Add,
+                            onClick = { milestones = milestones + Milestone() },
+                            primary = false,
+                            modifier = Modifier.fillMaxWidth(),
+                            height = 42.dp,
+                            cornerRadius = 14.dp
                         )
                     }
                     }

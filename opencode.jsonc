@@ -1,0 +1,13 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  // 模型请在 TUI 里用 /connect 连接提供商后，再用 /models 选择；
+  // 想固定默认模型时取消下一行注释并改成实际可用的 provider/model。
+  // "model": "anthropic/claude-sonnet-5-5",
+  "default_agent": "build",
+  "permissions": [
+    // 推送、强回退、发布等敏感命令必须人工确认
+    { "action": "shell", "resource": "git push *", "effect": "ask" },
+    { "action": "shell", "resource": "git reset --hard *", "effect": "ask" },
+    { "action": "shell", "resource": "python scripts/publish_release.py *", "effect": "ask" }
+  ]
+}

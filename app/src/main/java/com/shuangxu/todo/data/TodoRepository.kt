@@ -92,8 +92,12 @@ class TodoRepository private constructor(private val context: Context) {
         spanStartDay: Long = 0L,
         spanEndDay: Long = 0L,
         remindMinuteOfDay: Int = -1,
-        alarmStyle: String = Todo.ALARM_NOTIFICATION
+        alarmStyle: String = Todo.ALARM_NOTIFICATION,
+        milestones: List<Milestone> = emptyList()
     ): Todo {
+        val cleanMilestones = milestones
+            .map { it.copy(title = it.title.trim()) }
+            .filter { it.title.isNotEmpty() }
         val todo = Todo(
             title = title.trim(),
             note = note.trim(),
@@ -110,7 +114,8 @@ class TodoRepository private constructor(private val context: Context) {
             spanStartDay = spanStartDay,
             spanEndDay = spanEndDay,
             remindMinuteOfDay = if (remindMinuteOfDay in 0..1439) remindMinuteOfDay else null,
-            alarmStyle = if (alarmStyle == Todo.ALARM_CLOCK) Todo.ALARM_CLOCK else Todo.ALARM_NOTIFICATION
+            alarmStyle = if (alarmStyle == Todo.ALARM_CLOCK) Todo.ALARM_CLOCK else Todo.ALARM_NOTIFICATION,
+            milestones = cleanMilestones.takeIf { it.isNotEmpty() }
         )
         save(listOf(todo) + _todos.value)
         return todo
@@ -125,6 +130,10 @@ class TodoRepository private constructor(private val context: Context) {
             done = false,
             doneAt = 0L,
             checkIns = emptyList(),
+            // 里程碑只带走步骤标题，勾选进度从头开始
+            milestones = source.milestoneList
+                .map { it.copy(id = java.util.UUID.randomUUID().toString(), done = false, doneAt = 0L) }
+                .takeIf { it.isNotEmpty() },
             createdAt = System.currentTimeMillis()
         )
         save(listOf(copy) + _todos.value)
@@ -174,6 +183,15 @@ class TodoRepository private constructor(private val context: Context) {
                 it
             }
         })
+    }
+
+    /**
+     * 勾选 / 取消长期任务的某一个里程碑。
+     * 全部里程碑都勾上时，[Todo.toggleMilestone] 会把任务本身一并标记完成；
+     * 取消任一步则任务回到未完成。保存后照常刷新小组件、超级岛与提醒。
+     */
+    fun toggleMilestone(id: String, milestoneId: String) {
+        save(_todos.value.map { if (it.id == id) it.toggleMilestone(milestoneId) else it })
     }
 
     fun delete(id: String) {

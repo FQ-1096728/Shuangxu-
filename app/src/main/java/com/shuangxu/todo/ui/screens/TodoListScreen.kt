@@ -27,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import com.shuangxu.todo.data.Milestone
 import com.shuangxu.todo.data.Todo
 import com.shuangxu.todo.ui.components.EmptyState
 import com.shuangxu.todo.ui.components.TodoItemCard
@@ -61,6 +62,8 @@ fun TodoListScreen(
     onEdit: (Todo) -> Unit = {},
     onDuplicate: (Todo) -> Unit = {},
     onDelete: (Todo) -> Unit = {},
+    /** 勾选 / 取消长期任务的某个里程碑 */
+    onToggleMilestone: (Todo, Milestone) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier,
     /**
      * 外部传进来的滚动状态。日历页要靠它判断有没有在上划，好把月历收成一行；
@@ -108,6 +111,7 @@ fun TodoListScreen(
                 expandedId = ""
                 onDelete(todo)
             },
+            onToggleMilestone = { milestone -> onToggleMilestone(todo, milestone) },
             modifier = Modifier
                 .fillMaxWidth()
                 .animateItem()

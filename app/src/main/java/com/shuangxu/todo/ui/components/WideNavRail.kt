@@ -54,8 +54,10 @@ fun WideNavRail(
     onSelect: (String) -> Unit,
     onAdd: () -> Unit,
     hapticEnabled: Boolean = true,
-    /** 新建按钮在窗口里的位置：供新建面板从按钮位置「果冻」弹出 */
+    /** 新建按钮在窗口里的位置：供新建面板从按钮位置「液化」展开 */
     onAddBounds: (androidx.compose.ui.geometry.Rect) -> Unit = {},
+    /** 新建按钮自身的不透明度来源（0..1）：液化展开时真实按钮淡出，由弹层里的圆钮接棒 */
+    addButtonAlpha: () -> Float = { 1f },
     modifier: Modifier = Modifier
 ) {
     val colors = LocalShuangxuColors.current
@@ -137,8 +139,11 @@ fun WideNavRail(
         Box(
             modifier = Modifier
                 .graphicsLayer {
-                    scaleX = addScale
-                    scaleY = addScale
+                    val v = addButtonAlpha()
+                    alpha = v
+                    val scale = addScale * (0.9f + 0.1f * v)
+                    scaleX = scale
+                    scaleY = scale
                 }
                 .size(48.dp)
                 .onGloballyPositioned { onAddBounds(it.boundsInWindow()) }

@@ -125,6 +125,14 @@ private fun detailLines(todo: Todo, colors: ShuangxuColors): List<DetailLine> {
                 else -> "第 ${todo.spanDayIndex} 天"
             }
             lines += DetailLine(NexioIcons.Timelapse, "进度", progress)
+            if (todo.hasMilestones) {
+                lines += DetailLine(
+                    icon = NexioIcons.CheckCircle,
+                    label = "里程碑",
+                    value = "${todo.milestoneDoneCount}/${todo.milestoneList.size} 已完成" +
+                        if (todo.allMilestonesDone) " · 全部达成" else ""
+                )
+            }
         }
 
         else -> {

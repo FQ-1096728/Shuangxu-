@@ -249,6 +249,7 @@ object BackupManager {
         val kind: String? = raw.kind
         val rawCheckIns: List<String?>? = raw.checkIns
         val alarmStyle: String? = raw.alarmStyle
+        val rawMilestones: List<Milestone?>? = raw.milestones
         val now = System.currentTimeMillis()
 
         val tags = rawTags.orEmpty()
@@ -269,6 +270,29 @@ object BackupManager {
         } else {
             Todo.ALARM_NOTIFICATION
         }
+        // 里程碑：旧备份没有这个字段；只保留有标题的条目并补齐缺失 / 重复的 id。
+        // 只有长期任务才保留里程碑，其它类型即使混进脏数据也清掉。
+        val seenMilestoneIds = HashSet<String>()
+        val milestones = if (normalizedKind == Todo.KIND_LONGTERM) {
+            rawMilestones.orEmpty().mapNotNull { item ->
+                if (item == null) return@mapNotNull null
+                val rawTitle: String? = item.title
+                val title = rawTitle?.trim().orEmpty()
+                if (title.isEmpty()) return@mapNotNull null
+                val rawId: String? = item.id
+                val id = rawId?.takeIf { it.isNotBlank() && seenMilestoneIds.add(it) }
+                    ?: java.util.UUID.randomUUID().toString().also { seenMilestoneIds.add(it) }
+                val done = item.done
+                Milestone(
+                    id = id,
+                    title = title.take(80),
+                    done = done,
+                    doneAt = if (done) item.doneAt.coerceAtLeast(0L) else 0L
+                )
+            }
+        } else {
+            emptyList()
+        }
 
         return raw.copy(
             id = id,
@@ -288,7 +312,8 @@ object BackupManager {
             spanEndDay = raw.spanEndDay.coerceAtLeast(0L),
             checkIns = checkIns,
             remindMinuteOfDay = raw.remindMinuteOfDay?.takeIf { it in 0..1439 },
-            alarmStyle = normalizedAlarm
+            alarmStyle = normalizedAlarm,
+            milestones = milestones.takeIf { it.isNotEmpty() }
         )
     }
 

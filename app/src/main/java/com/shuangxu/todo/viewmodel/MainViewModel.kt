@@ -2,6 +2,7 @@ package com.shuangxu.todo.viewmodel
 
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
+import com.shuangxu.todo.data.Milestone
 import com.shuangxu.todo.data.Note
 import com.shuangxu.todo.data.NoteRepository
 import com.shuangxu.todo.data.PreferencesRepository
@@ -35,14 +36,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         spanStartDay: Long = 0L,
         spanEndDay: Long = 0L,
         remindMinuteOfDay: Int = -1,
-        alarmStyle: String = Todo.ALARM_NOTIFICATION
+        alarmStyle: String = Todo.ALARM_NOTIFICATION,
+        milestones: List<Milestone> = emptyList()
     ) = todoRepo.add(
         title, note, dueAt, priority, startAt, endAt, allDay,
         reminderMinutes, repeatRule, tags, pinned, kind, spanStartDay, spanEndDay,
-        remindMinuteOfDay, alarmStyle
+        remindMinuteOfDay, alarmStyle, milestones
     )
 
     fun update(todo: Todo) = todoRepo.update(todo)
+
+    fun toggleMilestone(id: String, milestoneId: String) = todoRepo.toggleMilestone(id, milestoneId)
 
     fun duplicate(id: String) = todoRepo.duplicate(id)
 
@@ -75,7 +79,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setLogVerbose(enabled: Boolean) = prefRepo.setLogVerbose(enabled)
 
-    /** 今日页排序方式：0=智能 1=优先级优先 2=按优先级分组 */
+    /** 今日页排序/分组方式：0=智能 2=按优先级分组 3=按任务类型分组 */
     fun setTodaySortMode(mode: Int) = prefRepo.setTodaySortMode(mode)
 
     fun find(id: String) = todoRepo.find(id)

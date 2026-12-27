@@ -94,8 +94,12 @@ fun NoteScreen(
     onDelete: (String) -> Unit,
     onTogglePin: (String) -> Unit,
     onAdd: () -> Unit,
-    /** 新建圆钮在窗口里的位置：供新建面板从按钮位置「果冻」弹出 */
+    /** 新建圆钮在窗口里的位置：供新建面板从按钮位置「液化」展开 */
     onAddBounds: (androidx.compose.ui.geometry.Rect) -> Unit = {},
+    /** 新建圆钮自身的不透明度来源（0..1）：液化展开时真实按钮淡出，由弹层里的圆钮接棒 */
+    addButtonAlpha: () -> Float = { 1f },
+    /** 柔光玻璃采样源：与主页底栏圆钮同一套实时玻璃，切到霜记时外观保持一致 */
+    backdrop: com.haooz.softglass.backdrop.GlassBackdrop? = null,
     topInset: Dp = 0.dp,
     modifier: Modifier = Modifier
 ) {
@@ -221,11 +225,22 @@ fun NoteScreen(
             AppleGlassSurface(
                 modifier = Modifier
                     .size(56.dp)
+                    .graphicsLayer {
+                        val v = addButtonAlpha()
+                        alpha = v
+                        val s = 0.9f + 0.1f * v
+                        scaleX = s
+                        scaleY = s
+                    }
                     .onGloballyPositioned { onAddBounds(it.boundsInWindow()) }
                     .clickable(interactionSource = interaction, indication = null) { onAdd() },
                 radius = 28.dp,
+                capsule = true,
                 glowEnabled = true,
-                interactionSource = interaction
+                interactionSource = interaction,
+                backdrop = backdrop,
+                blurRadius = 6.dp,
+                shaderKey = "shuangxu_nav_add_circle",
             ) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Icon(

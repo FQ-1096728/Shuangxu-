@@ -27,6 +27,7 @@ import com.shuangxu.todo.ui.nexioui.NexioCapsuleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -53,6 +54,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -71,6 +73,7 @@ import com.haooz.softglass.backdrop.drawBackdrop
 import com.haooz.softglass.backdrop.shadow.Shadow
 import com.haooz.softglass.glass.BarFill
 import com.haooz.softglass.glass.BrightLargeTone
+import com.haooz.softglass.melt.glassTransform
 import com.haooz.softglass.shape.ContinuousCapsule
 import com.shuangxu.todo.data.Pages
 import com.shuangxu.todo.ui.glass.DampedDragAnimation
@@ -110,6 +113,15 @@ private const val LIQUID_SLIDER_LENS_KEY = "ShuangxuLiquidNavSliderLens"
 /** 拖动惯性摆动（参考项目 panelOffset）的减速曲线，对齐 miuix 弹层使用的 DecelerateEasing(1.5)。 */
 private val NavPanelEasing = DecelerateEasing(1.5f)
 
+/** 胶囊与新建圆钮的静止间距（同参考项目 10dp）：静止时大于融球 reach 8dp，不粘连。 */
+private val NavBarCircleGap = 10.dp
+
+/** 底栏按压进度的读取句柄：组合期只挂闭包，布局测量期才读动画快照值，避免组合期重组。 */
+private class NavPressHolder {
+    var provider: (() -> Float)? = null
+    fun progress(): Float = provider?.invoke() ?: 0f
+}
+
 /**
  * 底部导航栏：功能层柔光玻璃材质。
  *
@@ -121,7 +133,7 @@ private val NavPanelEasing = DecelerateEasing(1.5f)
  *   方向光、压暗调色），连续胶囊形状裁剪，不画整体投影；
  * - 选中滑块：独立一层 `drawBackdrop`，采样「页面内容 + 底栏副本」，按压 / 拖动时跑 liquidLens
  *   液态透镜着色器（10dp 透镜带、14dp 位移、色散随按压进度升起），并叠 3% 压暗 + 白色描边 + 投影；
- * - 动效：`DampedDragAnimation` 驱动 —— 按住滑块：底栏放大（+16dp/栏宽）、所有 tab 放大到 1.2×、
+ * - 动效：`DampedDragAnimation` 驱动 —— 按住滑块：底栏放大（+12dp/栏宽）、所有 tab 放大到 1.2×、
  *   滑块弹性放大到 78/56；拖动跟手并带 4dp 惯性摆动；松手带速度吸附到最近一页再回弹。
  *
  * 无采样源 / 降低透明度 / 高对比度 / Android 12 以下退回扁平云母底与原拖动逻辑。
@@ -134,8 +146,10 @@ fun DraggableNavBar(
     onAdd: () -> Unit,
     hapticEnabled: Boolean = true,
     backdrop: GlassBackdrop? = null,
-    /** 新建圆钮在窗口里的位置：供新建面板从按钮位置「果冻」弹出 */
+    /** 新建圆钮在窗口里的位置：供新建面板从按钮位置「液化」展开 */
     onAddBounds: (androidx.compose.ui.geometry.Rect) -> Unit = {},
+    /** 新建圆钮自身的不透明度来源（0..1）：液化展开时真实按钮淡出，由弹层里的圆钮接棒 */
+    addButtonAlpha: () -> Float = { 1f },
     modifier: Modifier = Modifier
 ) {
     val colors = LocalShuangxuColors.current
@@ -150,6 +164,8 @@ fun DraggableNavBar(
     val glassActive = backdrop != null &&
         isLiveGlassSupported() &&
         !reduceTransparency && !highContrast
+    // 胶囊按压进度句柄：父级间距在测量期按它收紧（融球只认布局几何）
+    val pressHolder = remember { NavPressHolder() }
 
     Row(
         // 上 12dp 保持原样；下边距 = 系统导航区 + 呼吸间距，导航方式切换后自动生效
@@ -173,7 +189,8 @@ fun DraggableNavBar(
                     onSelect = onSelect,
                     backdrop = backdrop!!,
                     hapticEnabled = hapticEnabled,
-                    barHeight = barHeight
+                    barHeight = barHeight,
+                    pressHolder = pressHolder
                 )
             } else {
                 MicaNavPill(
@@ -186,13 +203,31 @@ fun DraggableNavBar(
             }
         }
 
-        Spacer(Modifier.width(10.dp))
+        // 胶囊↔圆钮间距：静止 10dp，按住 / 拖动时随按压进度收到 0dp。
+        // SoftGlass 融球按「布局几何」判定间隙（忽略 graphicsLayer 缩放），只放大图层不会成桥，
+        // 所以这里在测量期真实收紧布局间距：胶囊向右伸向圆钮，两块玻璃之间融出颈部（黑滴），
+        // 松手回弹时间隙重新拉开、颈部拉丝断开。间距里的按压进度在测量期读取，不进组合。
+        Spacer(
+            Modifier.layout { measurable, constraints ->
+                val p = pressHolder.progress().coerceIn(0f, 1f)
+                val gap = (NavBarCircleGap * (1f - p)).roundToPx().coerceIn(0, constraints.maxWidth)
+                val placeable = measurable.measure(constraints.copy(minWidth = gap, maxWidth = gap))
+                layout(gap, placeable.height) { placeable.place(0, 0) }
+            }
+        )
 
         // 圆形添加按钮：Nexio 底栏右侧独立 56dp 圆钮，与胶囊同高（同一套 SoftGlass 表面）
         val addInteraction = remember { MutableInteractionSource() }
         AppleGlassSurface(
             modifier = Modifier
                 .size(56.dp)
+                .graphicsLayer {
+                    val v = addButtonAlpha()
+                    alpha = v
+                    val s = 0.9f + 0.1f * v
+                    scaleX = s
+                    scaleY = s
+                }
                 .onGloballyPositioned { onAddBounds(it.boundsInWindow()) }
                 .clickable(interactionSource = addInteraction, indication = null) { onAdd() },
             radius = 28.dp,
@@ -202,6 +237,7 @@ fun DraggableNavBar(
             blurRadius = 6.dp,
             shaderKey = "shuangxu_nav_add_circle",
             capsule = true,
+            melt = true,
         ) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Icon(
@@ -225,7 +261,8 @@ private fun LiquidGlassNavPill(
     onSelect: (String) -> Unit,
     backdrop: GlassBackdrop,
     hapticEnabled: Boolean,
-    barHeight: Dp
+    barHeight: Dp,
+    pressHolder: NavPressHolder
 ) {
     val colors = LocalShuangxuColors.current
     val density = LocalDensity.current
@@ -311,6 +348,12 @@ private fun LiquidGlassNavPill(
             )
         }
 
+        // 把按压进度读取闭包交给父级间距布局：组合期只挂闭包不读值，测量期才读进度
+        DisposableEffect(pressHolder, dampedDragAnimation) {
+            pressHolder.provider = { dampedDragAnimation.pressProgress }
+            onDispose { pressHolder.provider = null }
+        }
+
         // 外部选中变化（点 tab / 横滑翻页）→ 只同步滑块目标
         LaunchedEffect(count) {
             snapshotFlow { latestSelected }
@@ -335,16 +378,27 @@ private fun LiquidGlassNavPill(
         val pressProgress: () -> Float = remember(dampedDragAnimation) {
             { dampedDragAnimation.pressProgress }
         }
-        // 底栏（副本与可见栏共用）：按压时整块放大 1 + 16dp / 栏宽
+        // 底栏（副本与可见栏共用）：按压时整块放大 1 + 12dp / 栏宽（视觉回弹）。
+        // 融球只看布局几何、忽略这里的缩放；真正让间隙收紧的是父级 Spacer 随按压从 10dp 收到 0dp
         val barLayerBlock: androidx.compose.ui.graphics.GraphicsLayerScope.() -> Unit =
             remember(dampedDragAnimation) {
                 {
                     val progress = dampedDragAnimation.pressProgress
-                    val scale = lerp(1f, 1f + 16.dp.toPx() / size.width.coerceAtLeast(1f), progress)
+                    val scale = lerp(1f, 1f + 12.dp.toPx() / size.width.coerceAtLeast(1f), progress)
                     scaleX = scale
                     scaleY = scale
                 }
             }
+        // 与新建圆钮同一套投影（浅 / 深色一致），融球时由库按并集场统一扣出，外观不会一半有影一半没有
+        val barShadow: () -> Shadow? = remember(colors.isDark) {
+            {
+                Shadow(
+                    radius = if (colors.isDark) 22.dp else 16.dp,
+                    offset = DpOffset(0.dp, if (colors.isDark) 8.dp else 6.dp),
+                    color = Color.Black.copy(alpha = if (colors.isDark) 0.42f else 0.14f)
+                )
+            }
+        }
 
         // ① 录制副本：与可见胶囊同位置同内容（玻璃 + 图标），供滑块透镜采样；
         //    被可见胶囊完全盖住，用户看不到它。
@@ -376,17 +430,19 @@ private fun LiquidGlassNavPill(
             )
         }
 
-        // ② 可见胶囊：玻璃按压时微微放大，图标保持图标层自己的缩放
+        // ② 可见胶囊：玻璃按压时微微放大，图标保持图标层自己的缩放；
+        //    开启 melt 与右侧新建圆钮同组融球：按住/拖动时间距收到 0dp，两滴玻璃融出颈部
         Row(
             modifier = Modifier
                 .fillMaxSize()
-                .graphicsLayer { translationX = panelOffset }
+                .glassTransform { translationX = panelOffset }
                 .drawBackdrop(
                     backdrop = backdrop,
                     shape = shapeBlock,
                     effects = barEffects,
-                    shadow = null,
+                    shadow = barShadow,
                     layerBlock = barLayerBlock,
+                    melt = true,
                 )
                 .padding(horizontal = endInset),
             verticalAlignment = Alignment.CenterVertically

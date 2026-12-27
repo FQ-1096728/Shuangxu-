@@ -207,39 +207,59 @@ object MiuixSheetMotion {
 }
 
 /**
- * 「按钮液化卡片」过渡（新建页）—— 由 miuix `GlassMotion` 的 folme 弹簧语汇延展而来：
- * 参考视频里迷你条→整页播放器的动效，圆角卡片从触发控件的位置与尺寸沿略欠阻尼弹簧放大到整页，
- * 尺寸与中心共用一个进度：先快速撑开、落位时约 2–3% 过冲并带一次轻微挤压回弹；
- * 内容在卡片展开过程中渐显并做一次轻微等比落位（不拉伸文字）。
+ * 「新建按钮液化」过渡（新建页）—— 由 miuix `GlassMotion` 的 folme 弹簧语汇延展而来：
+ * 新建圆钮像一滴水一样撑开，整个放大 / 收回过程始终保持圆形（正圆 → 圆角胶囊 / 跑道形，不出现方形四角），
+ * 长满整张面板后才把圆角收成面板轮廓；落位时有极轻的鼓胀回弹，内容在接近面板大小时渐显并轻微等比落位。
  */
 object MiuixLiquidCardMotion {
     /**
-     * 卡片从锚点控件长成整页面板：阻尼 0.84 / 响应 0.46s ——
-     * 比早期版本更柔，落位过冲压到 1% 以内，不再有夸张的果冻弹跳。
+     * 液化展开：阻尼 0.84 / 响应 0.46s ——
+     * 圆形按钮圆润地撑满面板（[GrowEnd] 之前），随后收成面板圆角，落位过冲压在 1% 以内。
      */
     val Expand: SpringSpec<Float> =
         folmeSpring(damping = 0.84f, response = 0.46f, visibilityThreshold = 0.001f)
 
     /**
-     * 返回上一状态（缩回触发按钮）：临界阻尼、响应 0.46s ——
+     * 返回（面板缩回圆钮）：临界阻尼、响应 0.46s ——
      * 没有过冲也不再越过 0 来回振荡尾巴；收拢比展开更慢更柔和，
-     * 结束阈值取 0.02（卡片此时早已淡尽、背景模糊也已归零），不在不可见的尾巴上干等。
+     * 结束阈值取 0.02（此时卡片早已淡尽、背景模糊也已归零），不在不可见的尾巴上干等。
      */
     val Collapse: SpringSpec<Float> =
         folmeSpring(damping = 1.0f, response = 0.46f, visibilityThreshold = 0.02f)
 
-    /** 内容渐显区间（映射自主进度，关闭时按同一进度反向淡出）。 */
-    const val ContentFadeStart: Float = 0.16f
-    const val ContentFadeEnd: Float = 0.74f
+    /** 圆润长大阶段终点：到该进度时外接矩形已长满整张面板（此前圆角始终 = 短边一半：正圆 / 胶囊）。 */
+    const val GrowEnd: Float = 0.84f
+
+    /** 铺满后圆角从「全圆」收成面板圆角的起点（等于 [GrowEnd]，只在面板已就位后发生，不会在半空出现四角）。 */
+    const val CornerSettleStart: Float = 0.84f
+
+    /** 长大过程中四条边中段向外鼓出的幅度（相对当前短边），给圆滴一点液态撑开感。 */
+    const val GrowBulge: Float = 0.022f
+
+    /** 落位过冲区间（进度 > 1 的弹簧尾巴）与对应的轻微鼓胀回弹幅度。 */
+    const val SettleOvershoot: Float = 0.012f
+    const val SettleBulge: Float = 0.015f
+
+    /** 内容渐显区间（映射自主进度，关闭时按同一进度反向淡出）：面板铺满前后再显字。 */
+    const val ContentFadeStart: Float = 0.72f
+    const val ContentFadeEnd: Float = 0.96f
 
     /** 内容落位的起始等比缩放。 */
-    const val ContentStartScale: Float = 0.92f
+    const val ContentStartScale: Float = 0.97f
 
-    /** 落位过冲时的挤压系数（横向略鼓、纵向略压），压低回弹幅度。 */
-    const val JellySquash: Float = 0.65f
+    /** 遮罩渐暗与背景模糊的进度区间（展开 / 返回共用，保证背景与卡片同步）。 */
+    const val DimStart: Float = 0.28f
+    const val DimEnd: Float = 0.86f
+    const val BackdropBlurStart: Float = 0.22f
+    const val BackdropBlurEnd: Float = 0.92f
 
-    /** 飞行中段的侧向流动鼓胀（液滴行进时的形变感），只保留淡淡一点。 */
-    const val FlightBulge: Float = 0.012f
+    /** 宽屏强调色圆钮的起始底色 → 面板底色的过渡区间。 */
+    const val SurfaceFadeStart: Float = 0.06f
+    const val SurfaceFadeEnd: Float = 0.58f
+
+    /** 起始画在圆钮中心的加号：液化膨大过程中淡出。 */
+    const val GlyphFadeStart: Float = 0.03f
+    const val GlyphFadeEnd: Float = 0.30f
 }
 
 /**

@@ -6,6 +6,19 @@ import java.util.Calendar
 import java.util.UUID
 
 /**
+ * 长期任务拆解出的一步「里程碑」。
+ *
+ * 每个里程碑可以单独勾选完成；长期任务的全部里程碑都完成时，任务本身随之完成。
+ * [done] / [doneAt] 记录这一步是否已经达成以及达成时间。
+ */
+data class Milestone(
+    val id: String = UUID.randomUUID().toString(),
+    val title: String = "",
+    val done: Boolean = false,
+    val doneAt: Long = 0L
+)
+
+/**
  * 一条待办事项。
  *
  * @param dueAt 截止/单点时间(毫秒时间戳), 0 表示无时间
@@ -24,10 +37,11 @@ import java.util.UUID
  * @param remindMinuteOfDay 打卡任务的每日提醒时间（当天第几分钟 0..1439），null 表示不提醒
  * @param alarmStyle 历史字段：旧版本区分 notification=普通通知 / alarm=系统闹钟；新版本所有事项提醒
  *                   统一与系统闹钟联动，该字段仅用于兼容旧数据，不再影响调度与提醒方式
+ * @param milestones 长期任务的里程碑拆解，可逐项勾选完成；可空用于兼容旧版本数据（缺失时为 null）
  *
- * 注意：kind / checkIns 声明为可空是为了兼容旧版本数据 ——
+ * 注意：kind / checkIns / milestones 声明为可空是为了兼容旧版本数据 ——
  * Gson 走 Unsafe 分配对象，JSON 里缺字段时会把引用类型写成 null，
- * 而不是使用 Kotlin 的默认值。对外统一用 [taskKind] / [checkInList] 访问。
+ * 而不是使用 Kotlin 的默认值。对外统一用 [taskKind] / [checkInList] / [milestoneList] 访问。
  */
 data class Todo(
     val id: String = UUID.randomUUID().toString(),
@@ -51,7 +65,8 @@ data class Todo(
     val spanEndDay: Long = 0L,
     val checkIns: List<String>? = null,
     val remindMinuteOfDay: Int? = null,
-    val alarmStyle: String? = null
+    val alarmStyle: String? = null,
+    val milestones: List<Milestone>? = null
 ) {
     // ------------------------------------------------------------------ 类型
 
@@ -183,6 +198,53 @@ data class Todo(
             val total = (spanEndDay - spanStartDay).coerceAtLeast(1L)
             return ((today - spanStartDay).toFloat() / total).coerceIn(0f, 1f)
         }
+
+    // ------------------------------------------------------------------ 里程碑
+
+    /** 归一化后的里程碑列表（旧数据没有该字段时为空） */
+    val milestoneList: List<Milestone> get() = milestones?.filterNotNull() ?: emptyList()
+
+    /** 是否带有可逐项完成的里程碑拆解（只对长期任务生效） */
+    val hasMilestones: Boolean get() = isLongTerm && milestoneList.isNotEmpty()
+
+    val milestoneDoneCount: Int get() = milestoneList.count { it.done }
+
+    /** 里程碑完成比例 0f..1f；没有里程碑时为 0 */
+    val milestoneProgress: Float
+        get() {
+            val list = milestoneList
+            return if (list.isEmpty()) 0f else list.count { it.done }.toFloat() / list.size
+        }
+
+    val allMilestonesDone: Boolean
+        get() = milestoneList.let { it.isNotEmpty() && it.all { m -> m.done } }
+
+    /**
+     * 勾选 / 取消某一个里程碑。
+     * 全部里程碑完成 → 长期任务自身随之完成（done=true, doneAt=完成时刻）；
+     * 在已完成状态下取消任一步 → 任务回到未完成，重新出现在今日页。
+     * 找不到对应 id 时原样返回。
+     */
+    fun toggleMilestone(milestoneId: String, now: Long = System.currentTimeMillis()): Todo {
+        val list = milestoneList
+        if (list.none { it.id == milestoneId }) return this
+        val next = list.map { m ->
+            if (m.id == milestoneId) {
+                m.copy(done = !m.done, doneAt = if (m.done) 0L else now)
+            } else {
+                m
+            }
+        }
+        val allDone = next.isNotEmpty() && next.all { it.done }
+        return copy(
+            milestones = next,
+            done = allDone,
+            doneAt = when {
+                allDone -> if (done && doneAt > 0L) doneAt else now
+                else -> 0L
+            }
+        )
+    }
 
     // ------------------------------------------------------------------ 打卡
 

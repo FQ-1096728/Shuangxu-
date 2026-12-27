@@ -50,6 +50,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -76,6 +77,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.shuangxu.todo.data.Milestone
 import com.shuangxu.todo.data.Note
 import com.shuangxu.todo.data.Pages
 import com.shuangxu.todo.viewmodel.UpdateViewModel
@@ -90,6 +92,7 @@ import com.shuangxu.todo.ui.components.WideNavRail
 import com.shuangxu.todo.ui.glass.glassBackdropSource
 import com.shuangxu.todo.ui.glass.liquidCardBackdropBlur
 import com.shuangxu.todo.ui.glass.rememberGlassBackdrop
+import com.shuangxu.todo.ui.glass.smoothStep
 import com.shuangxu.todo.ui.theme.LocalReduceMotion
 import com.shuangxu.todo.ui.theme.LocalShuangxuColors
 import com.shuangxu.todo.ui.theme.MiuixMotion
@@ -102,8 +105,10 @@ import com.shuangxu.todo.ui.theme.rememberNexioPressScale
 import com.shuangxu.todo.ui.util.LocalFloatingNavBar
 import com.shuangxu.todo.ui.util.rememberListBottomInset
 import com.shuangxu.todo.util.formatFullDate
+import com.shuangxu.todo.util.startOfDay
 import com.shuangxu.todo.viewmodel.MainViewModel
 import com.shuangxu.todo.viewmodel.TutorialViewModel
+import java.util.Calendar
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
@@ -111,41 +116,37 @@ import com.shuangxu.todo.ui.theme.NexioIcons
 import com.shuangxu.todo.ui.nexioui.NexioCornerShape
 
 /**
- * 今日页排序方式。
+ * 今日页排序 / 分组方式。
  *
  * 0 智能：置顶 → 有时间在前 → 时间先后 → 优先级。日常最顺手，大多数时候不用改。
- * 1 优先级：置顶 → 高 / 中 / 低 → 时间。事情杂但时间松时，先看要紧的。
- * 2 分组：按优先级分区，每区带小标题，区里仍按时间走。一眼看清今天由什么构成。
+ * 2 按优先级分组：置顶与高 / 中 / 低逐段分开，各带小标题，区里仍按时间走。
+ * 3 按任务类型分组：单次 / 长期 / 打卡逐段分开，各带小标题，区里仍按时间走。
+ *
+ * 数值沿用历史编码：旧值 1「优先级优先」已下线，读取时在 AppPrefs.todaySort 里归一化为 0。
  */
 private const val SORT_SMART = 0
-private const val SORT_PRIORITY = 1
-private const val SORT_SECTION = 2
+private const val SORT_PRIORITY_GROUP = 2
+private const val SORT_KIND_GROUP = 3
 
-/** 三档排序的文案：值 / 名称 / 一句话说明 */
+/** 顶栏玻璃延伸带统一高度：今日排序胶囊 / 全部筛选带 / 日历月份导航都住在这 38dp 里 */
+internal val HomeHeaderBandHeight: Dp = 38.dp
+
+/** 三档排序 / 分组的文案：值 / 名称 / 一句话说明 */
 private val SORT_MODES = listOf(
     Triple(SORT_SMART, "智能排序", "按时间先后，到点要紧的靠前"),
-    Triple(SORT_PRIORITY, "优先级优先", "高 → 中 → 低，同级看时间"),
-    Triple(SORT_SECTION, "按优先级分组", "分出置顶与三级，各带小标题")
+    Triple(SORT_PRIORITY_GROUP, "按优先级分组", "分出置顶与高 / 中 / 低，各带小标题"),
+    Triple(SORT_KIND_GROUP, "按任务类型分组", "单次 / 长期 / 打卡，各带小标题")
 )
 
-private fun sortTodos(list: List<Todo>, mode: Int = SORT_SMART): List<Todo> =
-    if (mode == SORT_PRIORITY) {
-        list.sortedWith(
-            compareByDescending<Todo> { it.pinned }
-                .thenBy { it.priority }
-                .thenBy { it.primaryTime == 0L }
-                .thenBy { it.primaryTime }
-                .thenByDescending { it.createdAt }
-        )
-    } else {
-        list.sortedWith(
-            compareByDescending<Todo> { it.pinned }
-                .thenBy { it.primaryTime == 0L }
-                .thenBy { it.primaryTime }
-                .thenBy { it.priority }
-                .thenByDescending { it.createdAt }
-        )
-    }
+/** 智能排序：置顶 → 有时间在前 → 时间先后 → 优先级 → 创建时间 */
+private fun sortTodos(list: List<Todo>): List<Todo> =
+    list.sortedWith(
+        compareByDescending<Todo> { it.pinned }
+            .thenBy { it.primaryTime == 0L }
+            .thenBy { it.primaryTime }
+            .thenBy { it.priority }
+            .thenByDescending { it.createdAt }
+    )
 
 private fun priorityLabel(priority: Int): String = when (priority) {
     0 -> "高优先级"
@@ -162,7 +163,7 @@ private fun priorityAccent(priority: Int, colors: ShuangxuColors): Color = when 
 }
 
 /**
- * 把已排好序的今日列表切成「置顶 / 高 / 中 / 低」几段。
+ * 把已排好序的今日列表切成「置顶 / 高 / 中 / 低」几段（按优先级分组用）。
  *
  * 置顶单独成段而不是混进优先级里：置顶是用户手动指定的「先看这个」，
  * 优先级是事情的轻重，两者语义不同，混在一起会让置顶在分组里丢掉存在感。
@@ -181,6 +182,22 @@ private fun buildSections(list: List<Todo>, colors: ShuangxuColors): List<TodoSe
         }
     }
     return sections
+}
+
+/**
+ * 把已排好序的今日列表切成「单次 / 长期 / 打卡」几段（按任务类型分组用）。
+ * 空段跳过；置顶项在各自类型段内仍排最前（沿用传入顺序）。
+ */
+private fun buildKindSections(list: List<Todo>, colors: ShuangxuColors): List<TodoSection> {
+    val kinds = listOf(
+        Triple(Todo.KIND_TASK, "单次", colors.accent),
+        Triple(Todo.KIND_LONGTERM, "长期", colors.warning),
+        Triple(Todo.KIND_HABIT, "打卡", colors.success)
+    )
+    return kinds.mapNotNull { (kind, title, accent) ->
+        val items = list.filter { it.taskKind == kind }
+        if (items.isEmpty()) null else TodoSection(title, accent, items)
+    }
 }
 
 /**
@@ -222,6 +239,15 @@ fun HomeScreen(vm: MainViewModel, addRequests: Int = 0) {
     var addButtonAccent by remember { mutableStateOf(false) }
     /** 每次「新建」入口点击 / 外部请求 +1，供新建页在关闭途中被打断后立刻反向扩散 */
     var addSessionToken by remember { mutableIntStateOf(0) }
+    /**
+     * 新建按钮自身的不透明度：弹层里的液化轮廓从按钮同位置、同形状的圆形起步并接棒后，
+     * 原按钮在进度最初几个百分点内淡出（关闭收回到圆钮时再淡回），
+     * 这样看起来就是按钮本身液化展开，而不是按钮留在原地、另有一张卡片飞出来。
+     * 只在 graphicsLayer 绘制阶段读取，不引起逐帧重组。
+     */
+    val addButtonAlpha: () -> Float = remember(addLiquidProgress) {
+        { 1f - smoothStep(0f, 0.06f, addLiquidProgress.value) }
+    }
     var menuTodo by remember { mutableStateOf<Todo?>(null) }
     var editingTodo by remember { mutableStateOf<Todo?>(null) }
     /** 正在编辑的笔记；为 null 且 showAdd 为真时表示新建 */
@@ -235,6 +261,17 @@ fun HomeScreen(vm: MainViewModel, addRequests: Int = 0) {
     LaunchedEffect(Unit) { sceneAnimate = true }
     /** 「关于软件」是设置页下面的独立一级页面 */
     var showAbout by remember { mutableStateOf(false) }
+
+    /** 「全部」页标签筛选与分组视图状态：顶栏筛选带与列表共用，切页回来不丢 */
+    var allFilter by rememberSaveable { mutableStateOf(FILTER_ALL) }
+    var allGrouped by rememberSaveable { mutableStateOf(false) }
+
+    /** 日历页月份 / 选中日 / 收起状态：顶栏月份导航与日历内容共用 */
+    var calMonthOffset by rememberSaveable { mutableIntStateOf(0) }
+    var calSelectedDay by rememberSaveable {
+        mutableIntStateOf(Calendar.getInstance().get(Calendar.DAY_OF_MONTH))
+    }
+    var calCollapsed by rememberSaveable { mutableStateOf(false) }
 
     // 更新流程独立成一个 VM：启动时自动查一次清单（只查不下载）
     val updateVm: UpdateViewModel = viewModel()
@@ -355,20 +392,29 @@ fun HomeScreen(vm: MainViewModel, addRequests: Int = 0) {
         }
     }
 
-    // 分组模式下先按时间排一遍，段内顺序才有意义；排序方式本身只管分段
+    // 分组模式下先按智能排序排一遍，段内顺序才有意义；排序方式本身只管分段
     val todaySort = prefs.todaySort
-    val todayTodos = remember(todos, todaySort) {
-        sortTodos(
-            todos.filter { it.showInToday },
-            if (todaySort == SORT_SECTION) SORT_SMART else todaySort
-        )
+    val todayTodos = remember(todos) { sortTodos(todos.filter { it.showInToday }) }
+    val todaySections = remember(todayTodos, todaySort, colors) {
+        when (todaySort) {
+            SORT_PRIORITY_GROUP -> buildSections(todayTodos, colors)
+            SORT_KIND_GROUP -> buildKindSections(todayTodos, colors)
+            else -> null
+        }
     }
-    val todaySections = if (todaySort == SORT_SECTION) buildSections(todayTodos, colors) else null
     val activeTodos = remember(todos) { sortTodos(todos.filter { !it.done }) }
     val doneTodos = remember(todos) { todos.filter { it.done }.sortedByDescending { it.doneAt } }
     // 打卡任务永远不会有「完成」这一步，放进进度分母会让分母只增不减
     val progressTodos = remember(todos) { todos.filter { !it.isHabit } }
     val progressDone = remember(progressTodos) { progressTodos.count { it.done } }
+    val todayDoneCount = remember(todos) {
+        val todayStart = startOfDay(System.currentTimeMillis())
+        todos.count { it.done && it.doneAt > 0L && startOfDay(it.doneAt) == todayStart }
+    }
+    // 长期任务里程碑逐项完成：点某一步只切换那一步，全部勾完由数据层自动完成长期任务
+    val toggleMilestone: (Todo, Milestone) -> Unit = { todo, milestone ->
+        vm.toggleMilestone(todo.id, milestone.id)
+    }
 
     // 底部胶囊栏与宽屏竖排栏共用这两个动作，避免两条导航各写一份逻辑
     fun selectPage(page: String) {
@@ -395,7 +441,8 @@ fun HomeScreen(vm: MainViewModel, addRequests: Int = 0) {
         WindowInsets.statusBars.getTop(density).toDp() + 88.dp
     }
     val chromeInset: Dp = if (baseChromePx > 0) with(density) { baseChromePx.toDp() } else fallbackChrome
-    val todayPageActive = !notesMode && prefs.navOrder.getOrNull(pagerState.currentPage) == Pages.TODAY
+    // 顶栏的玻璃延伸带随当前页切换内容（今日排序 / 全部筛选 / 日历月份导航）
+    val currentPage = prefs.navOrder.getOrNull(pagerState.currentPage)
 
     BoxWithConstraints(
         modifier = Modifier
@@ -455,6 +502,7 @@ fun HomeScreen(vm: MainViewModel, addRequests: Int = 0) {
                         onAdd = { addNewTodo() },
                         hapticEnabled = prefs.hapticFeedback,
                         onAddBounds = { addButtonBounds = it; addButtonAccent = true },
+                        addButtonAlpha = addButtonAlpha,
                         modifier = Modifier.padding(top = chromeInset)
                     )
                 }
@@ -483,12 +531,13 @@ fun HomeScreen(vm: MainViewModel, addRequests: Int = 0) {
                             onEdit = { openEditor(it) },
                             onDuplicate = { vm.duplicate(it.id) },
                             onDelete = { vm.delete(it.id) },
+                            onToggleMilestone = toggleMilestone,
                             modifier = Modifier.fillMaxSize(),
-                            // 顶栏浮层（+ 今日排序行 30dp）之下开始：首条位置与旧版一致，列表可滚到玻璃下
+                            // 顶栏浮层（标题 + 玻璃延伸带）之下开始：首条位置与旧版一致，列表可滚到玻璃下
                             contentPadding = PaddingValues(
                                 start = 20.dp,
                                 end = 20.dp,
-                                top = chromeInset + 38.dp,
+                                top = chromeInset + HomeHeaderBandHeight,
                                 bottom = rememberListBottomInset()
                             )
                         )
@@ -496,35 +545,61 @@ fun HomeScreen(vm: MainViewModel, addRequests: Int = 0) {
                         Pages.ALL -> CenteredContent(wide) {
                         AllTodosScreen(
                             todos = activeTodos,
+                            filter = allFilter,
+                            grouped = allGrouped,
                             emptyText = "还没有待办，点右下角添加",
                             onToggle = vm::toggle,
                             onLongClick = { menuTodo = it },
                             onEdit = { openEditor(it) },
                             onDuplicate = { vm.duplicate(it.id) },
                             onDelete = { vm.delete(it.id) },
-                            modifier = Modifier.padding(top = chromeInset)
+                            onToggleMilestone = toggleMilestone,
+                            modifier = Modifier.fillMaxSize(),
+                            // 与今日页一致：列表从顶栏玻璃带下方滚过，顶部留白 = 顶栏 + 玻璃延伸带
+                            contentPadding = PaddingValues(
+                                start = 20.dp,
+                                end = 20.dp,
+                                top = chromeInset + HomeHeaderBandHeight + 2.dp,
+                                bottom = rememberListBottomInset()
+                            )
                         )
                         }
                         Pages.DONE -> CenteredContent(wide) {
-                        TodoListScreen(
-                            todos = doneTodos,
-                            emptyText = "已完成的事项会出现在这里",
+                        DoneScreen(
+                            doneTodos = doneTodos,
+                            totalCount = progressTodos.size,
+                            todayDoneCount = todayDoneCount,
                             onToggle = vm::toggle,
                             onLongClick = { menuTodo = it },
                             onEdit = { openEditor(it) },
                             onDuplicate = { vm.duplicate(it.id) },
                             onDelete = { vm.delete(it.id) },
-                            modifier = Modifier.padding(top = chromeInset)
+                            onToggleMilestone = toggleMilestone,
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(
+                                start = 20.dp,
+                                end = 20.dp,
+                                top = chromeInset + HomeHeaderBandHeight + 2.dp,
+                                bottom = rememberListBottomInset()
+                            )
                         )
                         }
                         Pages.CALENDAR -> CalendarScreen(
                             todos = todos,
+                            monthOffset = calMonthOffset,
+                            onMonthOffsetChange = { calMonthOffset = it },
+                            selectedDay = calSelectedDay,
+                            onSelectedDayChange = { calSelectedDay = it },
+                            collapsed = calCollapsed,
+                            onCollapsedChange = { calCollapsed = it },
                             onToggle = vm::toggle,
                             onLongClick = { menuTodo = it },
                             onEdit = { openEditor(it) },
                             onDuplicate = { vm.duplicate(it.id) },
                             onDelete = { vm.delete(it.id) },
-                            modifier = Modifier.padding(top = chromeInset)
+                            onToggleMilestone = toggleMilestone,
+                            topInset = chromeInset + HomeHeaderBandHeight,
+                            modifier = Modifier.fillMaxSize()
                         )
                         else -> Unit
                     }
@@ -541,6 +616,7 @@ fun HomeScreen(vm: MainViewModel, addRequests: Int = 0) {
                         hapticEnabled = prefs.hapticFeedback,
                         backdrop = backdrop,
                         onAddBounds = { addButtonBounds = it; addButtonAccent = false },
+                        addButtonAlpha = addButtonAlpha,
                         modifier = Modifier.align(Alignment.BottomCenter)
                     )
                 }
@@ -572,6 +648,8 @@ fun HomeScreen(vm: MainViewModel, addRequests: Int = 0) {
                             showAdd = true
                         },
                         onAddBounds = { addButtonBounds = it; addButtonAccent = false },
+                        addButtonAlpha = addButtonAlpha,
+                        backdrop = backdrop,
                         topInset = chromeInset,
                         modifier = Modifier.fillMaxSize()
                     )
@@ -617,19 +695,50 @@ fun HomeScreen(vm: MainViewModel, addRequests: Int = 0) {
                                 )
                             }
                         }
-                        // 今日页排序开关：坐落在顶栏玻璃的延伸带里，列表从它下方滚过
-                        if (todayPageActive) {
+                        // 顶栏玻璃延伸带：今日 / 全部 / 已完成 / 日历四页统一 38dp 高、同一位置；
+                        // 各页把自己的顶栏控件放在这里（今日排序胶囊 / 全部筛选带 / 日历月份导航），
+                        // 列表内容从它下方滚过（各页 contentPadding top = chromeInset + 38dp）
+                        if (!notesMode) {
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(start = if (wide) 96.dp else 0.dp)
+                                    .height(HomeHeaderBandHeight)
+                                    .padding(start = if (wide) 96.dp else 0.dp),
+                                contentAlignment = Alignment.Center
                             ) {
                                 CenteredContent(wide) {
-                                    TodaySortBar(
-                                        mode = todaySort,
-                                        onSelect = { vm.setTodaySortMode(it) },
-                                        backdrop = backdrop
-                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(HomeHeaderBandHeight),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        when (currentPage) {
+                                            Pages.TODAY -> TodaySortBar(
+                                                mode = todaySort,
+                                                onSelect = { vm.setTodaySortMode(it) },
+                                                backdrop = backdrop
+                                            )
+                                            Pages.ALL -> AllTagFilterBar(
+                                                todos = activeTodos,
+                                                filter = allFilter,
+                                                grouped = allGrouped,
+                                                onFilter = { allFilter = it },
+                                                onToggleGrouped = { allGrouped = !allGrouped }
+                                            )
+                                            Pages.CALENDAR -> CalendarNavBar(
+                                                monthOffset = calMonthOffset,
+                                                selectedDay = calSelectedDay,
+                                                todos = todos,
+                                                collapsed = calCollapsed,
+                                                toggleEnabled = !wide,
+                                                onPrevMonth = { calMonthOffset -= 1 },
+                                                onNextMonth = { calMonthOffset += 1 },
+                                                onToggleCollapsed = { calCollapsed = !calCollapsed }
+                                            )
+                                            else -> Unit
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -772,7 +881,8 @@ fun HomeScreen(vm: MainViewModel, addRequests: Int = 0) {
                             spanStartDay = draft.spanStartDay,
                             spanEndDay = draft.spanEndDay,
                             remindMinuteOfDay = draft.remindMinuteOfDay,
-                            alarmStyle = draft.alarmStyle
+                            alarmStyle = draft.alarmStyle,
+                            milestones = draft.milestones
                         )
                     } else {
                         vm.find(draft.id)?.let { current ->
@@ -795,7 +905,8 @@ fun HomeScreen(vm: MainViewModel, addRequests: Int = 0) {
                                     remindMinuteOfDay = if (draft.remindMinuteOfDay >= 0) {
                                         draft.remindMinuteOfDay
                                     } else null,
-                                    alarmStyle = draft.alarmStyle
+                                    alarmStyle = draft.alarmStyle,
+                                    milestones = draft.milestones.takeIf { it.isNotEmpty() }
                                 )
                             )
                         }

@@ -41,7 +41,8 @@ data class AppPrefs(
      */
     val tutorialSeenCode: Int? = null,
     /**
-     * 今日页排序方式：0=智能（时间优先）1=优先级优先 2=按优先级分组。
+     * 今日页排序 / 分组方式：0=智能（时间优先）2=按优先级分组 3=按任务类型分组（单次 / 长期 / 打卡）。
+     * 旧值 1（已下线的「优先级优先」）不再使用，读取时归一化为 0。
      * 可空是为了兼容旧数据 —— Gson 走 Unsafe，缺字段时读到 null，正好等于「智能」。
      */
     val todaySortMode: Int? = null,
@@ -51,8 +52,9 @@ data class AppPrefs(
      */
     val glassScale: Float? = null
 ) {
-    /** 归一化后的排序方式，越界值一律当智能排序 */
-    val todaySort: Int get() = (todaySortMode ?: 0).coerceIn(0, 2)
+    /** 归一化后的排序 / 分组方式：只认 0 / 2 / 3，旧值 1 与越界值一律当智能排序 */
+    val todaySort: Int
+        get() = todaySortMode?.takeIf { it == 0 || it == 2 || it == 3 } ?: 0
 
     /** 归一化后的卡片阴影强度：缺失 / 越界都收进 0.6–1.6 */
     val glassScaleValue: Float get() = (glassScale ?: 1f).coerceIn(0.6f, 1.6f)
@@ -127,9 +129,9 @@ class PreferencesRepository private constructor(private val context: Context) {
         save(_prefs.value.copy(tutorialSeenCode = code))
     }
 
-    /** 切换今日页排序方式：0=智能 1=优先级优先 2=按优先级分组 */
+    /** 切换今日页排序 / 分组方式：0=智能 2=按优先级分组 3=按任务类型分组；其余值落回智能排序 */
     fun setTodaySortMode(mode: Int) {
-        save(_prefs.value.copy(todaySortMode = mode.coerceIn(0, 2)))
+        save(_prefs.value.copy(todaySortMode = if (mode == 0 || mode == 2 || mode == 3) mode else 0))
     }
 
     /** 卡片阴影强度：0.6–1.6，只改投影深度与描边浓度，不改布局 */

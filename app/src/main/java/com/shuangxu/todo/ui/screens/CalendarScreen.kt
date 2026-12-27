@@ -6,7 +6,6 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
@@ -30,10 +29,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -45,9 +42,10 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.shuangxu.todo.data.Milestone
 import com.shuangxu.todo.data.Todo
-import com.shuangxu.todo.ui.components.MiCard
 import com.shuangxu.todo.ui.theme.LocalCornerRadius
 import com.shuangxu.todo.ui.theme.LocalReduceMotion
 import com.shuangxu.todo.ui.theme.MiuixMotion
@@ -65,31 +63,46 @@ import com.shuangxu.todo.ui.nexioui.NexioCornerShape
 import com.shuangxu.todo.ui.nexioui.NexioIconButton
 import com.shuangxu.todo.ui.theme.NexioTheme
 
+/** 某个月偏移量对应的月份第一天（本地时区 0 点） */
+private fun monthBase(monthOffset: Int): Calendar = Calendar.getInstance().apply {
+    set(Calendar.DAY_OF_MONTH, 1)
+    add(Calendar.MONTH, monthOffset)
+}
+
+/** 指定月份里某一天 0 点的时间戳 */
+private fun dayStartOf(base: Calendar, day: Int): Long = Calendar.getInstance().apply {
+    set(base.get(Calendar.YEAR), base.get(Calendar.MONTH), day, 0, 0, 0)
+    set(Calendar.MILLISECOND, 0)
+}.timeInMillis
+
+/**
+ * 日历页。月份 / 选中日 / 收起状态提升到首页持有：
+ * 月份导航条放进首页顶栏的玻璃延伸带（与今日页排序胶囊同一位置），
+ * 列表从它下方滚过并被顶栏玻璃渐进模糊。
+ */
 @Composable
 fun CalendarScreen(
     todos: List<Todo>,
+    monthOffset: Int,
+    onMonthOffsetChange: (Int) -> Unit,
+    selectedDay: Int,
+    onSelectedDayChange: (Int) -> Unit,
+    collapsed: Boolean,
+    onCollapsedChange: (Boolean) -> Unit,
     onToggle: (String) -> Unit,
     onLongClick: (Todo) -> Unit,
     onEdit: (Todo) -> Unit = {},
     onDuplicate: (Todo) -> Unit = {},
     onDelete: (Todo) -> Unit = {},
+    /** 勾选 / 取消长期任务的某个里程碑 */
+    onToggleMilestone: (Todo, Milestone) -> Unit = { _, _ -> },
+    /** 顶栏（状态栏 + 标题 + 玻璃延伸带）占用的高度，内容从这里下方开始 */
+    topInset: Dp = 0.dp,
     modifier: Modifier = Modifier
 ) {
     val reduceMotion = LocalReduceMotion.current
 
-    var monthOffset by rememberSaveable { mutableIntStateOf(0) }
-    var selectedDay by rememberSaveable {
-        mutableIntStateOf(Calendar.getInstance().get(Calendar.DAY_OF_MONTH))
-    }
-    // 日历是否收成一行：列表上划时自动收起，点箭头按钮恢复
-    var collapsed by rememberSaveable { mutableStateOf(false) }
-
-    val todayStart = startOfDay(System.currentTimeMillis())
-
-    val base = Calendar.getInstance().apply {
-        set(Calendar.DAY_OF_MONTH, 1)
-        add(Calendar.MONTH, monthOffset)
-    }
+    val base = remember(monthOffset) { monthBase(monthOffset) }
     val year = base.get(Calendar.YEAR)
     val month = base.get(Calendar.MONTH)
     val daysInMonth = base.getActualMaximum(Calendar.DAY_OF_MONTH)
@@ -97,8 +110,12 @@ fun CalendarScreen(
 
     // 换月后如果原本选中的日子不存在（比如从 31 号翻到 2 月），退到该月最后一天
     LaunchedEffect(year, month, daysInMonth) {
-        if (selectedDay > daysInMonth) selectedDay = daysInMonth
+        if (selectedDay > daysInMonth) onSelectedDayChange(daysInMonth)
     }
+
+    val safeSelectedDay = selectedDay.coerceIn(1, daysInMonth)
+
+    val todayStart = startOfDay(System.currentTimeMillis())
 
     val cells = buildList<Int?> {
         repeat(leading) { add(null) }
@@ -106,11 +123,8 @@ fun CalendarScreen(
         while (size % 7 != 0) add(null)
     }
 
-    val selectedStart = remember(selectedDay, year, month) {
-        Calendar.getInstance().apply {
-            set(year, month, selectedDay, 0, 0, 0)
-            set(Calendar.MILLISECOND, 0)
-        }.timeInMillis
+    val selectedStart = remember(safeSelectedDay, year, month) {
+        dayStartOf(base, safeSelectedDay)
     }
     // 长期任务会出现在它覆盖的每一天，普通任务只落在主时间那一天
     val selectedTodos = remember(todos, selectedStart) {
@@ -156,7 +170,7 @@ fun CalendarScreen(
                 if (delta > 0f) {
                     pushed += delta
                     if (!isCollapsed && pushed > collapseAtPx) {
-                        collapsed = true
+                        onCollapsedChange(true)
                         pushed = 0f
                     }
                 } else if (delta < 0f) {
@@ -166,30 +180,25 @@ fun CalendarScreen(
         }
 
         if (wide) {
-            Row(modifier = Modifier.fillMaxSize().padding(start = 20.dp, end = 20.dp)) {
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(top = topInset)
+                    .padding(start = 20.dp, end = 20.dp)
+            ) {
                 Column(modifier = Modifier.width(paneWidth).fillMaxHeight()) {
-                    CalendarHeader(
-                        monthTitle = "${year}年 ${month + 1}月",
-                        dateTitle = "${month + 1}月${selectedDay}日 · ${selectedTodos.size} 项",
-                        collapsed = false,
-                        toggleEnabled = false,
-                        reduceMotion = reduceMotion,
-                        onPrevMonth = { monthOffset-- },
-                        onNextMonth = { monthOffset++ },
-                        onToggle = {}
-                    )
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(6.dp))
                     CalendarMonthGrid(
                         cells = cells,
                         year = year,
                         month = month,
                         todayStart = todayStart,
-                        selectedDay = selectedDay,
+                        selectedDay = safeSelectedDay,
                         todos = todos,
-                        onSelectDay = { selectedDay = it }
+                        onSelectDay = { onSelectedDayChange(it) }
                     )
                     Spacer(Modifier.height(4.dp))
-                    DayHeading(month = month, day = selectedDay, count = selectedTodos.size)
+                    DayHeading(month = month, day = safeSelectedDay, count = selectedTodos.size)
                 }
 
                 Spacer(Modifier.width(18.dp))
@@ -202,23 +211,19 @@ fun CalendarScreen(
                     onEdit = onEdit,
                     onDuplicate = onDuplicate,
                     onDelete = onDelete,
+                    onToggleMilestone = onToggleMilestone,
                     modifier = Modifier.weight(1f).fillMaxHeight(),
                     listState = listState,
                     contentPadding = PaddingValues(top = 8.dp, bottom = rememberListBottomInset())
                 )
             }
         } else {
-            Column(modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
-                CalendarHeader(
-                    monthTitle = "${year}年 ${month + 1}月",
-                    dateTitle = "${month + 1}月${selectedDay}日 · ${selectedTodos.size} 项",
-                    collapsed = collapsed,
-                    reduceMotion = reduceMotion,
-                    onPrevMonth = { monthOffset-- },
-                    onNextMonth = { monthOffset++ },
-                    onToggle = { collapsed = !collapsed }
-                )
-
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(top = topInset)
+                    .padding(horizontal = 20.dp)
+            ) {
                 // 月历网格：收起时整块高度归零，列表顶上来
                 AnimatedVisibility(
                     visible = !collapsed,
@@ -226,18 +231,18 @@ fun CalendarScreen(
                     exit = miuixMorphExit(reduceMotion)
                 ) {
                     Column {
-                        Spacer(Modifier.height(10.dp))
+                        Spacer(Modifier.height(6.dp))
                         CalendarMonthGrid(
                             cells = cells,
                             year = year,
                             month = month,
                             todayStart = todayStart,
-                            selectedDay = selectedDay,
+                            selectedDay = safeSelectedDay,
                             todos = todos,
-                            onSelectDay = { selectedDay = it }
+                            onSelectDay = { onSelectedDayChange(it) }
                         )
                         Spacer(Modifier.height(8.dp))
-                        DayHeading(month = month, day = selectedDay, count = selectedTodos.size)
+                        DayHeading(month = month, day = safeSelectedDay, count = selectedTodos.size)
                     }
                 }
 
@@ -249,6 +254,7 @@ fun CalendarScreen(
                     onEdit = onEdit,
                     onDuplicate = onDuplicate,
                     onDelete = onDelete,
+                    onToggleMilestone = onToggleMilestone,
                     modifier = Modifier.weight(1f),
                     listState = listState,
                     // 外框已经留了 20dp，列表不再重复加，卡片才和别的页面齐平；
@@ -256,6 +262,135 @@ fun CalendarScreen(
                     contentPadding = PaddingValues(start = 0.dp, end = 0.dp, top = 8.dp, bottom = rememberListBottomInset())
                 )
             }
+        }
+    }
+}
+
+/**
+ * 日历页顶栏导航条（放在首页顶栏的玻璃延伸带里，与今日页排序胶囊、全部页筛选带同高同位置）。
+ * 左侧上个月、中间年月（收起时显示「月日 · 条数」）、右侧下个月与收起/展开箭头。
+ * 点中间标题或箭头都能切换；宽屏双栏下日历常驻展开，传 [toggleEnabled] = false 把箭头去掉。
+ */
+@Composable
+internal fun CalendarNavBar(
+    monthOffset: Int,
+    selectedDay: Int,
+    todos: List<Todo>,
+    collapsed: Boolean,
+    toggleEnabled: Boolean,
+    onPrevMonth: () -> Unit,
+    onNextMonth: () -> Unit,
+    onToggleCollapsed: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colors = LocalShuangxuColors.current
+    val reduceMotion = LocalReduceMotion.current
+    val base = remember(monthOffset) { monthBase(monthOffset) }
+    val year = base.get(Calendar.YEAR)
+    val month = base.get(Calendar.MONTH)
+    val daysInMonth = base.getActualMaximum(Calendar.DAY_OF_MONTH)
+    val day = selectedDay.coerceIn(1, daysInMonth)
+    val selectedStart = remember(year, month, day) { dayStartOf(base, day) }
+    val count = remember(todos, selectedStart) { todos.count { it.occursOn(selectedStart) } }
+    val monthTitle = "${year}年 ${month + 1}月"
+    val dateTitle = "${month + 1}月${day}日 · $count 项"
+
+    val arrowRotation by animateFloatAsState(
+        targetValue = if (collapsed) 0f else 180f,
+        animationSpec = if (reduceMotion) snap() else MiuixPopupMotion.morph(),
+        label = "miuix-calendar-toggle"
+    )
+    val titleInteraction = remember { MutableInteractionSource() }
+    val titleScale = rememberNexioPressScale(
+        interactionSource = titleInteraction,
+        pressedScale = 0.97f,
+        enabled = toggleEnabled
+    )
+    val titleStyle = if (collapsed) NexioTheme.textStyles.label else NexioTheme.textStyles.title4
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        NexioIconButton(
+            icon = NexioIcons.ChevronLeft,
+            contentDescription = "上个月",
+            onClick = onPrevMonth,
+            size = 34.dp,
+            iconSize = 19.dp,
+            contentColor = colors.textSecondary
+        )
+
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .height(34.dp)
+                .graphicsLayer {
+                    scaleX = titleScale
+                    scaleY = titleScale
+                }
+                .clip(NexioCornerShape(10.dp))
+                .clickable(
+                    interactionSource = titleInteraction,
+                    indication = LocalIndication.current,
+                    enabled = toggleEnabled
+                ) { onToggleCollapsed() },
+            contentAlignment = Alignment.Center
+        ) {
+            Crossfade(
+                targetState = if (collapsed) dateTitle else monthTitle,
+                animationSpec = if (reduceMotion) snap() else MiuixMotion.navContent(),
+                label = "miuix-calendar-title"
+            ) { title ->
+                Text(
+                    text = title,
+                    style = titleStyle,
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.textPrimary,
+                    maxLines = 1,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        }
+
+        NexioIconButton(
+            icon = NexioIcons.ChevronRight,
+            contentDescription = "下个月",
+            onClick = onNextMonth,
+            size = 34.dp,
+            iconSize = 19.dp,
+            contentColor = colors.textSecondary
+        )
+
+        if (toggleEnabled) {
+            val toggleInteraction = remember { MutableInteractionSource() }
+            val toggleScale = rememberNexioPressScale(toggleInteraction, pressedScale = 0.88f)
+            Box(
+                modifier = Modifier
+                    .graphicsLayer {
+                        scaleX = toggleScale
+                        scaleY = toggleScale
+                    }
+                    .size(30.dp)
+                    .clip(NexioCapsuleShape)
+                    .background(colors.accentSoft)
+                    .clickable(
+                        interactionSource = toggleInteraction,
+                        indication = null
+                    ) { onToggleCollapsed() },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = NexioIcons.ExpandMore,
+                    contentDescription = if (collapsed) "展开日历" else "收起日历",
+                    tint = colors.accent,
+                    modifier = Modifier.size(20.dp).rotate(arrowRotation)
+                )
+            }
+            Spacer(Modifier.width(2.dp))
         }
     }
 }
@@ -373,121 +508,4 @@ private fun DayHeading(month: Int, day: Int, count: Int) {
         color = colors.textSecondary,
         modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)
     )
-}
-
-/**
- * 日历顶栏。展开时显示年月，收起时显示「月日 · 条数」，右侧箭头随状态翻面
- * （收起为下箭头，展开为上箭头），点标题或箭头都能切换。
- * 宽屏双栏下日历不会被收起，传 [toggleEnabled] = false 把箭头去掉。
- */
-@Composable
-private fun CalendarHeader(
-    monthTitle: String,
-    dateTitle: String,
-    collapsed: Boolean,
-    reduceMotion: Boolean,
-    onPrevMonth: () -> Unit,
-    onNextMonth: () -> Unit,
-    onToggle: () -> Unit,
-    toggleEnabled: Boolean = true
-) {
-    val colors = LocalShuangxuColors.current
-    val arrowRotation by animateFloatAsState(
-        targetValue = if (collapsed) 0f else 180f,
-        animationSpec = if (reduceMotion) snap() else MiuixPopupMotion.morph(),
-        label = "miuix-calendar-toggle"
-    )
-    val titleInteraction = remember { MutableInteractionSource() }
-    val titleScale = rememberNexioPressScale(
-        interactionSource = titleInteraction,
-        pressedScale = 0.97f,
-        enabled = toggleEnabled
-    )
-    val titleStyle = if (collapsed) NexioTheme.textStyles.label else NexioTheme.textStyles.title4
-
-    MiCard(modifier = Modifier.fillMaxWidth(), radius = 20.dp) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            NexioIconButton(
-                icon = NexioIcons.ChevronLeft,
-                contentDescription = "上个月",
-                onClick = onPrevMonth,
-                size = 40.dp,
-                iconSize = 20.dp,
-                contentColor = colors.textSecondary
-            )
-
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .height(36.dp)
-                    .graphicsLayer {
-                        scaleX = titleScale
-                        scaleY = titleScale
-                    }
-                    .clip(NexioCornerShape(10.dp))
-                    .clickable(
-                        interactionSource = titleInteraction,
-                        indication = LocalIndication.current,
-                        enabled = toggleEnabled
-                    ) { onToggle() },
-                contentAlignment = Alignment.Center
-            ) {
-                Crossfade(
-                    targetState = if (collapsed) dateTitle else monthTitle,
-                    animationSpec = if (reduceMotion) snap() else MiuixMotion.navContent(),
-                    label = "miuix-calendar-title"
-                ) { title ->
-                    Text(
-                        text = title,
-                        style = titleStyle,
-                        fontWeight = FontWeight.SemiBold,
-                        color = colors.textPrimary,
-                        maxLines = 1,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-            }
-
-            NexioIconButton(
-                icon = NexioIcons.ChevronRight,
-                contentDescription = "下个月",
-                onClick = onNextMonth,
-                size = 40.dp,
-                iconSize = 20.dp,
-                contentColor = colors.textSecondary
-            )
-
-            if (toggleEnabled) {
-                val toggleInteraction = remember { MutableInteractionSource() }
-                val toggleScale = rememberNexioPressScale(toggleInteraction, pressedScale = 0.88f)
-                Box(
-                    modifier = Modifier
-                        .graphicsLayer {
-                            scaleX = toggleScale
-                            scaleY = toggleScale
-                        }
-                        .size(34.dp)
-                        .clip(NexioCapsuleShape)
-                        .background(colors.accentSoft)
-                        .clickable(
-                            interactionSource = toggleInteraction,
-                            indication = null
-                        ) { onToggle() },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = NexioIcons.ExpandMore,
-                        contentDescription = if (collapsed) "展开日历" else "收起日历",
-                        tint = colors.accent,
-                        modifier = Modifier.size(22.dp).rotate(arrowRotation)
-                    )
-                }
-                Spacer(Modifier.width(4.dp))
-            }
-        }
-    }
 }
