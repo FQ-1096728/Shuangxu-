@@ -253,6 +253,9 @@ internal fun TodoDetailContent(
                             text = "#$tag",
                             style = MaterialTheme.typography.labelMedium,
                             color = colors.miTextSecondary,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
                             modifier = Modifier
                                 .clip(NexioCornerShape(8.dp))
                                 .background(colors.miCardAlt)
@@ -321,6 +324,9 @@ private fun DetailLineRow(line: DetailLine, colors: ShuangxuColors) {
             text = line.label,
             style = MaterialTheme.typography.labelMedium,
             color = colors.textTertiary,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
             modifier = Modifier
                 .padding(top = 2.dp)
                 .width(52.dp)
@@ -365,7 +371,10 @@ private fun DetailAction(
             text = text,
             style = MaterialTheme.typography.labelLarge,
             color = tint,
-            fontWeight = FontWeight.Medium
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }

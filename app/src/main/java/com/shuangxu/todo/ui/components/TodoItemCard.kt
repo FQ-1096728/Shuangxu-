@@ -14,6 +14,8 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -71,7 +73,7 @@ import com.shuangxu.todo.ui.nexioui.NexioCornerShape
  * 展开状态由列表统一持有（同一时刻只展开一张），卡片本身只负责渲染与回调，
  * 这样列表滚动回收 item 时状态不会丢。
  */
-@OptIn(ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
 fun TodoItemCard(
     todo: Todo,
@@ -191,18 +193,25 @@ fun TodoItemCard(
 
                     if (todo.tags.isNotEmpty()) {
                         Spacer(Modifier.height(5.dp))
-                        Row {
+                        // 用 FlowRow：标签多了自动换到下一行，单个标签保持单行不竖排
+                        FlowRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            verticalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
                             todo.tags.take(3).forEach { tag ->
                                 Text(
                                     "#$tag",
                                     style = MaterialTheme.typography.labelMedium,
                                     color = colors.miTextSecondary,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier
                                         .clip(NexioCornerShape(8.dp))
                                         .background(colors.miCardAlt)
                                         .padding(horizontal = 7.dp, vertical = 2.dp)
                                 )
-                                Spacer(Modifier.width(5.dp))
                             }
                         }
                     }
@@ -360,6 +369,8 @@ private fun KindBadge(text: String) {
         style = MaterialTheme.typography.labelSmall,
         color = colors.accent,
         fontWeight = FontWeight.Medium,
+        maxLines = 1,
+        softWrap = false,
         modifier = Modifier
             .clip(NexioCornerShape(6.dp))
             .background(colors.accentSoft)
@@ -367,26 +378,38 @@ private fun KindBadge(text: String) {
     )
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun HabitMeta(todo: Todo) {
     val colors = LocalShuangxuColors.current
     val checked = todo.isCheckedInToday
     Spacer(Modifier.height(4.dp))
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(
-            text = if (todo.habitStreak > 0) "连续 ${todo.habitStreak} 天" else "开始打卡",
-            style = MaterialTheme.typography.labelMedium,
-            color = colors.accent,
-            fontWeight = FontWeight.SemiBold
-        )
-        if (todo.habitTotal > 0) {
+        // 左侧文案放进 FlowRow：一行放不下就整体换行，不再把后半段压成一字一行
+        FlowRow(
+            modifier = Modifier.weight(1f),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
             Text(
-                text = " · 累计 ${todo.habitTotal} 次",
+                text = if (todo.habitStreak > 0) "连续 ${todo.habitStreak} 天" else "开始打卡",
                 style = MaterialTheme.typography.labelMedium,
-                color = colors.miTextSecondary
+                color = colors.accent,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                softWrap = false
             )
+            if (todo.habitTotal > 0) {
+                Text(
+                    text = "累计 ${todo.habitTotal} 次",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = colors.miTextSecondary,
+                    maxLines = 1,
+                    softWrap = false
+                )
+            }
         }
-        Spacer(Modifier.weight(1f))
+        Spacer(Modifier.width(6.dp))
         Text(
             text = when {
                 todo.isHabitEnded -> "打卡期已结束"
@@ -398,7 +421,9 @@ private fun HabitMeta(todo: Todo) {
                 todo.isHabitEnded -> colors.danger
                 checked -> colors.success
                 else -> colors.miTextSecondary
-            }
+            },
+            maxLines = 1,
+            softWrap = false
         )
     }
     if (todo.spanEndDay > 0L && todo.spanStartDay > 0L || todo.hasHabitReminder) {
@@ -419,6 +444,7 @@ private fun HabitMeta(todo: Todo) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun LongTermMeta(todo: Todo) {
     val colors = LocalShuangxuColors.current
@@ -440,40 +466,55 @@ private fun LongTermMeta(todo: Todo) {
         }
     )
     Spacer(Modifier.height(4.dp))
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(
-            text = formatSpanRange(todo.spanStartDay, todo.spanEndDay),
-            style = MaterialTheme.typography.labelMedium,
-            color = if (!byMilestones && todo.isSpanOverdue) colors.danger else colors.accent
-        )
-        val dayInfo = when {
-            todo.isSpanOverdue -> "已结束"
-            todo.spanDayIndex == 0 -> "未开始"
-            todo.spanTotalDays > 0 -> "第 ${todo.spanDayIndex}/${todo.spanTotalDays} 天"
-            else -> "第 ${todo.spanDayIndex} 天"
-        }
-        if (dayInfo.isNotBlank()) {
+    Row(verticalAlignment = Alignment.Top) {
+        // 周期 / 天数 / 里程碑信息整体可换行，避免窄卡片里被挤成竖排
+        FlowRow(
+            modifier = Modifier.weight(1f),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
             Text(
-                text = " · $dayInfo",
+                text = formatSpanRange(todo.spanStartDay, todo.spanEndDay),
                 style = MaterialTheme.typography.labelMedium,
-                color = colors.miTextSecondary
+                color = if (!byMilestones && todo.isSpanOverdue) colors.danger else colors.accent,
+                maxLines = 1,
+                softWrap = false
             )
+            val dayInfo = when {
+                todo.isSpanOverdue -> "已结束"
+                todo.spanDayIndex == 0 -> "未开始"
+                todo.spanTotalDays > 0 -> "第 ${todo.spanDayIndex}/${todo.spanTotalDays} 天"
+                else -> "第 ${todo.spanDayIndex} 天"
+            }
+            if (dayInfo.isNotBlank()) {
+                Text(
+                    text = dayInfo,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = colors.miTextSecondary,
+                    maxLines = 1,
+                    softWrap = false
+                )
+            }
+            if (byMilestones) {
+                Text(
+                    text = "里程碑 ${todo.milestoneDoneCount}/${todo.milestoneList.size}",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (todo.allMilestonesDone) colors.success else colors.accent,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    softWrap = false
+                )
+            }
         }
-        if (byMilestones) {
-            Text(
-                text = " · 里程碑 ${todo.milestoneDoneCount}/${todo.milestoneList.size}",
-                style = MaterialTheme.typography.labelMedium,
-                color = if (todo.allMilestonesDone) colors.success else colors.accent,
-                fontWeight = FontWeight.SemiBold
-            )
-        }
-        Spacer(Modifier.weight(1f))
         val left = todo.spanDaysLeft
         if (left > 0 && !todo.isSpanOverdue) {
+            Spacer(Modifier.width(6.dp))
             Text(
                 text = "剩 $left 天",
                 style = MaterialTheme.typography.labelMedium,
-                color = colors.miTextSecondary
+                color = colors.miTextSecondary,
+                maxLines = 1,
+                softWrap = false
             )
         }
     }
