@@ -2,8 +2,8 @@
 
 ## 项目概况
 - Android 原生应用：Kotlin + Jetpack Compose，包名 `com.shuangxu.todo`，待办 / 长期任务 / 打卡 / 笔记（霜记）/ 日历 / 桌面小部件 / HyperOS 超级岛 / 系统闹钟联动提醒。
-- 当前代码版本：`v1.5.2-1109`（`versionCode 71`），定义在 `app/build.gradle.kts`。
-- 已发布线上版本：`v1.5.2-1109`（code 71），仓库根 `version.json` 与之同步。
+- 当前代码版本：`v1.5.2-1110`（`versionCode 72`），定义在 `app/build.gradle.kts`。
+- 已发布线上版本：`v1.5.2-1110`（code 72），仓库根 `version.json` 与之同步。
 - 工具链：Gradle 9.9.3 + AGP 9.5.3 + Kotlin Compose 插件 2.5.0 + Compose BOM 2026.12.00（UI 1.13.1）+ compileSdk 37.1 + buildTools 37.0.0 + minSdk 26 / targetSdk 36 + JDK 21。
 - 依赖：UI 不使用第三方组件库，而是自建 Nexio 组件（`ui/nexioui/`）与 JitPack 库 `com.github.HaoZai000.SoftGlass:softglass:0.1.12`，另用 Gson。
 
@@ -53,7 +53,7 @@
 
 ## 版本与发布纪律
 - 未经用户明确要求：不改 `versionCode` / `versionName`，不改 `version.json`，不 `git commit` / `git push`，不创建 GitHub Release。
-- 需要新版本号时先问用户（此前约定：下一版从 `v1.5.2-1110` / code 72 起，但以用户当次说法为准）。
+- 需要新版本号时先问用户（此前约定：下一版从 `v1.5.2-1111` / code 73 起，但以用户当次说法为准）。
 - 发布流程在 `scripts/`（`make_version_json.py`、`publish_release.py` 等）与上级 `.buildtools/push_via_api.py`；仅在用户明确要求时执行。
 - 本环境 `git push` / `git fetch` 需加 `-c http.sslVerify=false -c http.schannelCheckRevoke=false`，否则 schannel 吊销检查会失败。
 - 打包后把 APK 归档到工作区根目录，并报告文件大小与 SHA-256；确认签名证书为 `CN=Shuangxu`。

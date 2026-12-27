@@ -625,13 +625,8 @@ fun HomeScreen(vm: MainViewModel, addRequests: Int = 0) {
                 }
                 } else {
                     CenteredContent(wide) {
-                    // 霜记列表同样铺到顶栏下方，玻璃能吃到滚动中的笔记卡片
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .glassBackdropSource(backdrop)
-                            .background(colors.background)
-                    ) {
+                    // 霜记列表同样铺到顶栏下方，玻璃能吃到滚动中的笔记卡片；
+                    // 采样源由 NoteScreen 内部只包列表，新建圆钮留在采样源之外（否则会闪退）
                     NoteScreen(
                         notes = notes,
                         onEdit = {
@@ -653,7 +648,6 @@ fun HomeScreen(vm: MainViewModel, addRequests: Int = 0) {
                         topInset = chromeInset,
                         modifier = Modifier.fillMaxSize()
                     )
-                    }
                     }
                 }
                 }

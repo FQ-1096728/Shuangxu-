@@ -43,6 +43,7 @@ import com.shuangxu.todo.data.Note
 import com.shuangxu.todo.ui.components.AppleGlassSurface
 import com.shuangxu.todo.ui.components.EmptyState
 import com.shuangxu.todo.ui.components.NoteCard
+import com.shuangxu.todo.ui.glass.glassBackdropSource
 import com.shuangxu.todo.ui.theme.LocalShuangxuColors
 import com.shuangxu.todo.ui.theme.animateNexioColor
 import com.shuangxu.todo.ui.theme.rememberNexioPressScale
@@ -132,6 +133,15 @@ fun NoteScreen(
     }
 
     Box(modifier = modifier.fillMaxSize()) {
+        // 采样源只录「背景 + 列表 / 空态」；右下角新建圆钮是 drawBackdrop 玻璃节点，
+        // 必须留在采样源之外——放进被录制的子树会让玻璃采样到自己正在录制的图层，
+        // 从霜序切到霜记时直接闪退。
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .then(if (backdrop != null) Modifier.glassBackdropSource(backdrop) else Modifier)
+                .background(colors.background)
+        ) {
         if (notes.isEmpty()) {
             EmptyState(
                 text = "还没有笔记，点右下角写一条",
@@ -213,6 +223,7 @@ fun NoteScreen(
                     }
                 }
             }
+        }
         }
 
         // 与主页右下角的加号同款玻璃圆钮，位置也保持一致
