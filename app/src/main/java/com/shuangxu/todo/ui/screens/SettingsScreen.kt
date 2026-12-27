@@ -14,6 +14,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
@@ -61,7 +62,6 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.shuangxu.todo.ui.nexioui.NexioOverlayDialog
 import com.shuangxu.todo.BuildConfig
 import com.shuangxu.todo.data.AppPrefs
@@ -78,6 +78,7 @@ import com.shuangxu.todo.ui.components.SoftGlassPageHeader
 import com.shuangxu.todo.ui.components.SoftGlassTopChrome
 import com.shuangxu.todo.ui.components.rememberGlassHeaderInset
 import com.shuangxu.todo.ui.glass.glassBackdropSource
+import com.shuangxu.todo.ui.glass.rememberDialogExitTransition
 import com.shuangxu.todo.ui.glass.rememberGlassBackdrop
 import com.shuangxu.todo.ui.nexioui.NexioSegment
 import com.shuangxu.todo.ui.nexioui.NexioSegmentedControl
@@ -291,34 +292,48 @@ fun SettingsScreen(
         state.showRadius = false
     }
 
+    val reduceMotion = LocalReduceMotion.current
+    // 「桌面小部件」预览页：进入自尾部整屏滑入（500ms NavProgrammaticEasing），
+    // 返回沿同一条曲线滑回原位后再卸载；previewMounted 控制是否仍在树上，
+    // previewReveal 只在 graphicsLayer 里读取，不触发逐帧重组。
+    var previewMounted by remember { mutableStateOf(false) }
+    var previewExit by remember { mutableStateOf(false) }
+    val previewReveal by animateFloatAsState(
+        targetValue = if (previewMounted && !previewExit) 1f else 0f,
+        animationSpec = if (reduceMotion) snap() else MiuixNavMotion.programmaticTween(),
+        finishedListener = { v ->
+            if (previewExit && v <= 0.0005f) {
+                state.showWidgetPreview = false
+                previewMounted = false
+                previewExit = false
+            }
+        },
+        label = "miuix-preview-reveal"
+    )
+    LaunchedEffect(state.showWidgetPreview) {
+        if (state.showWidgetPreview) {
+            previewExit = false
+            previewMounted = true
+        }
+    }
+    fun closeWidgetPreview() {
+        if (!state.showWidgetPreview || previewExit) return
+        if (reduceMotion) {
+            state.showWidgetPreview = false
+            previewMounted = false
+            previewExit = false
+            return
+        }
+        // 退场动画进行中保持挂载，滑出到位后在 finishedListener 里卸载；重复返回由 previewExit 拦截
+        previewExit = true
+    }
+
     // 预览页 / 二级菜单各自的返回键优先于退出设置页
     NexioBackHandler(enabled = state.showWidgetPreview || state.category != null) {
         when {
-            state.showWidgetPreview -> state.showWidgetPreview = false
+            state.showWidgetPreview -> closeWidgetPreview()
             else -> leaveCategory()
         }
-    }
-
-    if (state.showWidgetPreview) {
-        // 预览页是下一级：照 miuix `MiuixDefault` 从尾部整屏滑入（500ms NavProgrammaticEasing）
-        val reduceMotion = LocalReduceMotion.current
-        var previewIn by remember { mutableStateOf(false) }
-        LaunchedEffect(Unit) { previewIn = true }
-        val pt by animateFloatAsState(
-            targetValue = if (previewIn) 1f else 0f,
-            animationSpec = if (reduceMotion) snap() else MiuixNavMotion.programmaticTween(),
-            label = "miuix-preview-enter"
-        )
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .graphicsLayer {
-                    translationX = (1f - pt) * size.width
-                }
-        ) {
-            WidgetPreviewScreen(onBack = { state.showWidgetPreview = false })
-        }
-        return
     }
 
     val backdrop = rememberGlassBackdrop()
@@ -327,7 +342,6 @@ fun SettingsScreen(
     // 二级分类页转场：首页层常驻底层，分类页作为「不透明上层」整屏自右滑入 / 滑出。
     // 之前用 AnimatedContent 在同一个滚动容器里做双页滑动，两页背景透明、同框叠加导致切换时文字重叠；
     // 这里改成上下两层，分类页带实色底，切页时旧页只会被完全盖住，不会透出来。
-    val reduceMotionPage = LocalReduceMotion.current
     var activeCategory by remember { mutableStateOf(state.category) }
     var pageReveal by remember { mutableFloatStateOf(if (state.category == null) 0f else 1f) }
     var pageJob by remember { mutableStateOf<Job?>(null) }
@@ -336,10 +350,11 @@ fun SettingsScreen(
         pageJob?.cancel()
         if (target == null) {
             if (activeCategory == null) return@LaunchedEffect
-            if (reduceMotionPage) {
+            if (reduceMotion) {
                 pageReveal = 0f
                 activeCategory = null
             } else {
+                // 返回：从当前露出比例（哪怕进场被打断在半途）沿同一曲线滑回屏外，落位后再卸下分类页
                 pageJob = launch {
                     Animatable(pageReveal).animateTo(
                         targetValue = 0f,
@@ -350,13 +365,15 @@ fun SettingsScreen(
             }
         } else {
             if (activeCategory == target && pageReveal >= 0.999f) return@LaunchedEffect
+            val switching = activeCategory != target
             activeCategory = target
-            if (reduceMotionPage) {
+            if (reduceMotion) {
                 pageReveal = 1f
             } else {
-                pageReveal = 0f
+                // 同类目退场途中再进入：从当前比例接着推进，不跳回 0；换成别的类目才从屏外重新滑入
+                if (switching) pageReveal = 0f
                 pageJob = launch {
-                    Animatable(0f).animateTo(
+                    Animatable(pageReveal).animateTo(
                         targetValue = 1f,
                         animationSpec = MiuixNavMotion.programmaticTween<Float>()
                     ) { pageReveal = value }
@@ -456,6 +473,20 @@ fun SettingsScreen(
                 }
             )
         }
+
+        // 「桌面小部件」预览页：不透明独立一层叠在设置之上，进入 / 返回沿同一曲线整屏横移；
+        // 下层设置分类页始终保留，滑出时直接露出原页面，不会闪回主页、也不丢滚动位置
+        if (previewMounted) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer { translationX = (1f - previewReveal) * size.width }
+                    .background(colors.background)
+                    .clickable(interactionSource = null, indication = null) {}
+            ) {
+                WidgetPreviewScreen(onBack = ::closeWidgetPreview)
+            }
+        }
     }
 
     // 选中备份文件后先弹确认：列出备份内容与替换后果，确认后才真正写入
@@ -543,11 +574,20 @@ private fun SettingsRoot(
                     }
                 )
                 if (state.search.isNotEmpty()) {
+                    val clearInteraction = remember { MutableInteractionSource() }
+                    val clearScale = rememberNexioPressScale(clearInteraction, 0.85f)
                     Box(
                         modifier = Modifier
+                            .graphicsLayer {
+                                scaleX = clearScale
+                                scaleY = clearScale
+                            }
                             .size(28.dp)
                             .clip(NexioCapsuleShape)
-                            .clickable { state.search = "" },
+                            .clickable(
+                                interactionSource = clearInteraction,
+                                indication = LocalIndication.current
+                            ) { state.search = "" },
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
@@ -1528,7 +1568,19 @@ private fun RestoreBackupConfirmDialog(
     onConfirm: () -> Unit
 ) {
     val colors = LocalShuangxuColors.current
-    NexioOverlayDialog(onDismissRequest = { if (!busy) onDismiss() }) {
+    val reduceMotion = LocalReduceMotion.current
+    // 取消 / 返回：按 miuix exit 收拢后再回调；确认恢复保持原有 busy 流程不动
+    val exit = rememberDialogExitTransition(reduceMotion)
+    NexioOverlayDialog(onDismissRequest = { if (!busy) exit.dismissThen(onDismiss) }) {
+        Box(
+            modifier = Modifier.graphicsLayer {
+                val t = exit.progress.value.coerceIn(0f, 1f)
+                alpha = t
+                val s = 0.94f + 0.06f * t
+                scaleX = s
+                scaleY = s
+            }
+        ) {
         NexioDialogCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 22.dp) {
             Text(
                 text = "恢复本地备份",
@@ -1555,7 +1607,7 @@ private fun RestoreBackupConfirmDialog(
                         .height(40.dp)
                         .clip(NexioCornerShape(12.dp))
                         .background(colors.miCardAlt)
-                        .clickable(enabled = !busy) { onDismiss() },
+                        .clickable(enabled = !busy) { if (!exit.closing) exit.dismissThen(onDismiss) },
                     contentAlignment = Alignment.Center
                 ) {
                     Text("取消", style = MaterialTheme.typography.labelLarge, color = colors.miTextSecondary)
@@ -1566,7 +1618,7 @@ private fun RestoreBackupConfirmDialog(
                         .height(40.dp)
                         .clip(NexioCornerShape(12.dp))
                         .background(if (busy) colors.danger.copy(alpha = 0.55f) else colors.danger)
-                        .clickable(enabled = !busy) { onConfirm() },
+                        .clickable(enabled = !busy) { if (!exit.closing) onConfirm() },
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
@@ -1577,6 +1629,7 @@ private fun RestoreBackupConfirmDialog(
                     )
                 }
             }
+        }
         }
     }
 }

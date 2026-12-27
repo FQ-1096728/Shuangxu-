@@ -61,7 +61,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.fastCoerceIn
 import androidx.compose.ui.util.fastRoundToInt
 import androidx.compose.ui.util.lerp
@@ -750,8 +749,7 @@ private fun NavItem(
         Spacer(Modifier.height(1.dp))
         Text(
             text = label,
-            fontSize = NexioTheme.textStyles.footnote2.fontSize,
-            lineHeight = 14.sp,
+            style = NexioTheme.textStyles.footnote2,
             fontWeight = FontWeight.Medium,
             color = glyph.copy(alpha = glyphAlpha)
         )

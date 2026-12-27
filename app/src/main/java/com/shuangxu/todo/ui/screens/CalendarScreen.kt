@@ -4,6 +4,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -24,7 +25,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.rememberLazyListState
 import com.shuangxu.todo.ui.nexioui.NexioCapsuleShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -46,7 +46,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.shuangxu.todo.data.Todo
 import com.shuangxu.todo.ui.components.MiCard
 import com.shuangxu.todo.ui.theme.LocalCornerRadius
@@ -63,6 +62,7 @@ import com.shuangxu.todo.util.startOfDay
 import java.util.Calendar
 import com.shuangxu.todo.ui.theme.NexioIcons
 import com.shuangxu.todo.ui.nexioui.NexioCornerShape
+import com.shuangxu.todo.ui.nexioui.NexioIconButton
 import com.shuangxu.todo.ui.theme.NexioTheme
 
 @Composable
@@ -397,27 +397,42 @@ private fun CalendarHeader(
         animationSpec = if (reduceMotion) snap() else MiuixPopupMotion.morph(),
         label = "miuix-calendar-toggle"
     )
+    val titleInteraction = remember { MutableInteractionSource() }
+    val titleScale = rememberNexioPressScale(
+        interactionSource = titleInteraction,
+        pressedScale = 0.97f,
+        enabled = toggleEnabled
+    )
+    val titleStyle = if (collapsed) NexioTheme.textStyles.label else NexioTheme.textStyles.title4
 
     MiCard(modifier = Modifier.fillMaxWidth(), radius = 20.dp) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            IconButton(onClick = onPrevMonth, modifier = Modifier.size(40.dp)) {
-                Icon(
-                    NexioIcons.ChevronLeft,
-                    contentDescription = "上个月",
-                    tint = colors.textSecondary,
-                    modifier = Modifier.size(20.dp)
-                )
-            }
+            NexioIconButton(
+                icon = NexioIcons.ChevronLeft,
+                contentDescription = "上个月",
+                onClick = onPrevMonth,
+                size = 40.dp,
+                iconSize = 20.dp,
+                contentColor = colors.textSecondary
+            )
 
             Box(
                 modifier = Modifier
                     .weight(1f)
                     .height(36.dp)
+                    .graphicsLayer {
+                        scaleX = titleScale
+                        scaleY = titleScale
+                    }
                     .clip(NexioCornerShape(10.dp))
-                    .then(if (toggleEnabled) Modifier.clickable(onClick = onToggle) else Modifier),
+                    .clickable(
+                        interactionSource = titleInteraction,
+                        indication = LocalIndication.current,
+                        enabled = toggleEnabled
+                    ) { onToggle() },
                 contentAlignment = Alignment.Center
             ) {
                 Crossfade(
@@ -427,7 +442,7 @@ private fun CalendarHeader(
                 ) { title ->
                     Text(
                         text = title,
-                        fontSize = if (collapsed) 15.sp else 19.sp,
+                        style = titleStyle,
                         fontWeight = FontWeight.SemiBold,
                         color = colors.textPrimary,
                         maxLines = 1,
@@ -437,14 +452,14 @@ private fun CalendarHeader(
                 }
             }
 
-            IconButton(onClick = onNextMonth, modifier = Modifier.size(40.dp)) {
-                Icon(
-                    NexioIcons.ChevronRight,
-                    contentDescription = "下个月",
-                    tint = colors.textSecondary,
-                    modifier = Modifier.size(20.dp)
-                )
-            }
+            NexioIconButton(
+                icon = NexioIcons.ChevronRight,
+                contentDescription = "下个月",
+                onClick = onNextMonth,
+                size = 40.dp,
+                iconSize = 20.dp,
+                contentColor = colors.textSecondary
+            )
 
             if (toggleEnabled) {
                 val toggleInteraction = remember { MutableInteractionSource() }

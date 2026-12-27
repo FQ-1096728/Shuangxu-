@@ -32,7 +32,6 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.shuangxu.todo.ui.theme.LocalShuangxuColors
 import com.shuangxu.todo.ui.theme.animateNexioColor
 import com.shuangxu.todo.ui.theme.rememberNexioPressScale
@@ -122,8 +121,7 @@ fun WideNavRail(
                         Spacer(Modifier.height(3.dp))
                         Text(
                             text = label,
-                            fontSize = NexioTheme.textStyles.footnote2.fontSize,
-                            lineHeight = 14.sp,
+                            style = NexioTheme.textStyles.footnote2,
                             fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
                             color = contentColor
                         )

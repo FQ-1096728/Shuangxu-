@@ -2,6 +2,7 @@ package com.shuangxu.todo.ui.screens
 
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -32,12 +33,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.shuangxu.todo.ui.components.MiCard
 import com.shuangxu.todo.ui.components.SoftGlassPageHeader
@@ -53,6 +54,7 @@ import com.shuangxu.todo.widget.WidgetKind
 import com.shuangxu.todo.widget.WidgetRefresh
 import com.shuangxu.todo.ui.nexioui.NexioCornerShape
 import com.shuangxu.todo.ui.theme.NexioTheme
+import com.shuangxu.todo.ui.theme.rememberNexioPressScale
 
 /**
  * 小组件预览。
@@ -126,9 +128,7 @@ fun WidgetPreviewScreen(onBack: () -> Unit) {
             MiCard(modifier = Modifier.fillMaxWidth(), radius = 16.dp, color = colors.miCardAlt) {
                 Text(
                     report,
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = NexioTheme.textStyles.footnote2.fontSize,
-                    lineHeight = 16.sp,
+                    style = NexioTheme.textStyles.caption.copy(fontFamily = FontFamily.Monospace),
                     color = colors.miTextPrimary,
                     modifier = Modifier.padding(12.dp)
                 )
@@ -183,8 +183,8 @@ private fun RealWidgetPreview(kind: WidgetKind, width: Dp, rebuildTick: Int) {
             if (views == null) {
                 Text(
                     "该布局渲染失败，请点「运行自检」查看原因",
-                    color = colors.miTextSecondary,
-                    fontSize = NexioTheme.textStyles.caption.fontSize
+                    style = NexioTheme.textStyles.caption,
+                    color = colors.miTextSecondary
                 )
             } else {
                 Box(modifier = Modifier.width(width).height(height)) {
@@ -223,15 +223,29 @@ private fun ActionPill(
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressScale = rememberNexioPressScale(interaction, pressedScale = 0.96f)
     Box(
         modifier = modifier
             .height(44.dp)
+            .graphicsLayer {
+                scaleX = pressScale
+                scaleY = pressScale
+            }
             .clip(NexioCornerShape(14.dp))
             .background(background)
-            .clickable { onClick() },
+            .clickable(
+                interactionSource = interaction,
+                indication = LocalIndication.current
+            ) { onClick() },
         contentAlignment = Alignment.Center
     ) {
-        Text(text, color = contentColor, fontSize = NexioTheme.textStyles.body2.fontSize, fontWeight = FontWeight.SemiBold)
+        Text(
+            text = text,
+            style = NexioTheme.textStyles.body2,
+            color = contentColor,
+            fontWeight = FontWeight.SemiBold
+        )
     }
 }
 

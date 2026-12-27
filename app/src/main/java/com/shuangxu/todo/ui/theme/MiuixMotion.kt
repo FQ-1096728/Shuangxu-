@@ -137,6 +137,26 @@ object MiuixMotion {
     /** 出现类表面缩放（`GlassMotion.scaleIn`）。 */
     fun <T> scaleIn(): SpringSpec<T> = folmeSpring(damping = 0.6f, response = 0.35f)
 
+    /**
+     * miuix `GlassMotion.transformBounds(entering = true)`：
+     * 面板从锚点控件（按钮）的矩形长成自身矩形时的尺寸弹簧（0.8 / 0.4s）。
+     */
+    fun <T> transformBounds(): SpringSpec<T> = folmeSpring(damping = 0.8f, response = 0.4f)
+
+    /**
+     * miuix `GlassMotion.transformCenter(entering = true)`：
+     * 面板中心比尺寸更快就位（0.8 / 0.25s），与 [transformBounds] 叠成先滑向目标再撑开的弧线。
+     */
+    fun <T> transformCenter(): SpringSpec<T> = folmeSpring(damping = 0.8f, response = 0.25f)
+
+    /**
+     * miuix `GlassMotion.TRANSFORM_MATERIAL_MS / TRANSFORM_MATERIAL_DELAY_MS`：
+     * 锚点按钮内容 80ms 线性淡出；面板内容延迟 50ms 后 80ms 线性淡入。
+     */
+    const val TransformIconFadeMillis: Int = 80
+    const val TransformContentFadeMillis: Int = 80
+    const val TransformContentDelayMillis: Int = 50
+
     const val PressScaleMin: Float = 0.9f
 }
 
@@ -147,7 +167,8 @@ object MiuixMotion {
 object MiuixDialogMotion {
     fun enter(): SpringSpec<Float> = folmeSpring(damping = 0.82f, response = 0.3f, visibilityThreshold = 0.001f)
 
-    val exit: TweenSpec<Float> = tween(durationMillis = 200, easing = DecelerateEasing(1.5f))
+    /** 退场放柔放缓：260ms、减速指数降到 1.2，收拢不再突兀。 */
+    val exit: TweenSpec<Float> = tween(durationMillis = 260, easing = DecelerateEasing(1.2f))
     val dimEnter: TweenSpec<Float> = tween(durationMillis = 300, easing = DecelerateEasing(1.5f))
     val dimExit: TweenSpec<Float> = tween(durationMillis = 350, easing = DecelerateEasing(1.5f))
 
@@ -164,6 +185,13 @@ object MiuixSheetMotion {
     val slide: SpringSpec<Float> =
         folmeSpring(damping = 0.9f, response = 0.38f, visibilityThreshold = 0.00005f)
 
+    /**
+     * 返回 / 取消时滑回底部：临界阻尼、响应更长（1.0 / 0.48s），
+     * 比进入更柔更慢，回弹为零，落位后直接交给父层卸载（实测时长约 705ms）。
+     */
+    val slideOut: SpringSpec<Float> =
+        folmeSpring(damping = 1.0f, response = 0.48f, visibilityThreshold = 0.001f)
+
     fun <T> settle(): SpringSpec<T> = folmeSpring(damping = 0.85f, response = 0.4f)
 
     val dimEnter: TweenSpec<Float> = tween(durationMillis = 300, easing = DecelerateEasing(1.5f))
@@ -176,13 +204,42 @@ object MiuixSheetMotion {
     /** 默认 Sheet 的位移：整屏容器高度 × (1 - 进度)。 */
     fun slideOffset(progress: Float, containerHeightPx: Float): Float =
         containerHeightPx * (1f - progress)
+}
+
+/**
+ * 「按钮液化卡片」过渡（新建页）—— 由 miuix `GlassMotion` 的 folme 弹簧语汇延展而来：
+ * 参考视频里迷你条→整页播放器的动效，圆角卡片从触发控件的位置与尺寸沿略欠阻尼弹簧放大到整页，
+ * 尺寸与中心共用一个进度：先快速撑开、落位时约 2–3% 过冲并带一次轻微挤压回弹；
+ * 内容在卡片展开过程中渐显并做一次轻微等比落位（不拉伸文字）。
+ */
+object MiuixLiquidCardMotion {
+    /**
+     * 卡片从锚点控件长成整页面板：阻尼 0.84 / 响应 0.46s ——
+     * 比早期版本更柔，落位过冲压到 1% 以内，不再有夸张的果冻弹跳。
+     */
+    val Expand: SpringSpec<Float> =
+        folmeSpring(damping = 0.84f, response = 0.46f, visibilityThreshold = 0.001f)
 
     /**
-     * 新建面板从右下角加号「果冻」弹出：欠阻尼弹簧（约 13% 过冲）带一次挤压回弹，
-     * 由调用方把进度映射成「缩放 + 位移 + 轻微非等比挤压」。
+     * 返回上一状态（缩回触发按钮）：临界阻尼、响应 0.46s ——
+     * 没有过冲也不再越过 0 来回振荡尾巴；收拢比展开更慢更柔和，
+     * 结束阈值取 0.02（卡片此时早已淡尽、背景模糊也已归零），不在不可见的尾巴上干等。
      */
-    fun jellyPop(): SpringSpec<Float> =
-        spring(dampingRatio = 0.52f, stiffness = 280f, visibilityThreshold = 0.0005f)
+    val Collapse: SpringSpec<Float> =
+        folmeSpring(damping = 1.0f, response = 0.46f, visibilityThreshold = 0.02f)
+
+    /** 内容渐显区间（映射自主进度，关闭时按同一进度反向淡出）。 */
+    const val ContentFadeStart: Float = 0.16f
+    const val ContentFadeEnd: Float = 0.74f
+
+    /** 内容落位的起始等比缩放。 */
+    const val ContentStartScale: Float = 0.92f
+
+    /** 落位过冲时的挤压系数（横向略鼓、纵向略压），压低回弹幅度。 */
+    const val JellySquash: Float = 0.65f
+
+    /** 飞行中段的侧向流动鼓胀（液滴行进时的形变感），只保留淡淡一点。 */
+    const val FlightBulge: Float = 0.012f
 }
 
 /**

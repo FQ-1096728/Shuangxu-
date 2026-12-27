@@ -4,6 +4,7 @@ import com.shuangxu.todo.ui.nexioui.NexioBackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -44,13 +45,13 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.shuangxu.todo.ui.theme.LocalReduceMotion
 import com.shuangxu.todo.ui.theme.LocalShuangxuColors
 import com.shuangxu.todo.ui.theme.MiuixDialogMotion
 import com.shuangxu.todo.ui.theme.NexioIcons
 import com.shuangxu.todo.ui.nexioui.NexioCornerShape
 import com.shuangxu.todo.ui.theme.NexioTheme
+import com.shuangxu.todo.ui.theme.rememberNexioPressScale
 import kotlinx.coroutines.launch
 
 /**
@@ -165,12 +166,21 @@ fun UpdatePromptDialog(
                         )
                     }
                     Spacer(Modifier.weight(1f))
+                    val closeInteraction = remember { MutableInteractionSource() }
+                    val closeScale = rememberNexioPressScale(closeInteraction, 0.88f)
                     Box(
                         modifier = Modifier
+                            .graphicsLayer {
+                                scaleX = closeScale
+                                scaleY = closeScale
+                            }
                             .size(30.dp)
                             .clip(NexioCapsuleShape)
                             .background(colors.miCardAlt)
-                            .clickable { closeThen(onClose) },
+                            .clickable(
+                                interactionSource = closeInteraction,
+                                indication = LocalIndication.current
+                            ) { closeThen(onClose) },
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
@@ -228,8 +238,7 @@ fun UpdatePromptDialog(
                                 Text(
                                     line,
                                     style = MaterialTheme.typography.bodyMedium,
-                                    color = colors.miTextPrimary,
-                                    lineHeight = 21.sp
+                                    color = colors.miTextPrimary
                                 )
                             }
                         }
@@ -241,8 +250,7 @@ fun UpdatePromptDialog(
                     Text(
                         error,
                         style = MaterialTheme.typography.bodySmall,
-                        color = colors.danger,
-                        lineHeight = 17.sp
+                        color = colors.danger
                     )
                 }
 
@@ -254,13 +262,22 @@ fun UpdatePromptDialog(
                     installBlocked -> "去允许安装后重试"
                     else -> "下载并安装"
                 }
+                val primaryInteraction = remember { MutableInteractionSource() }
+                val primaryScale = rememberNexioPressScale(primaryInteraction, 0.96f)
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(48.dp)
+                        .graphicsLayer {
+                            scaleX = primaryScale
+                            scaleY = primaryScale
+                        }
                         .clip(NexioCornerShape(16.dp))
                         .background(colors.accent)
-                        .clickable {
+                        .clickable(
+                            interactionSource = primaryInteraction,
+                            indication = LocalIndication.current
+                        ) {
                             when {
                                 downloading -> Unit
                                 installBlocked -> onInstallAgain()
@@ -289,6 +306,8 @@ fun UpdatePromptDialog(
 
                 if (downloading) {
                     Spacer(Modifier.height(8.dp))
+                    val cancelInteraction = remember { MutableInteractionSource() }
+                    val cancelScale = rememberNexioPressScale(cancelInteraction, 0.96f)
                     Text(
                         "点这里取消",
                         style = MaterialTheme.typography.bodySmall,
@@ -296,7 +315,15 @@ fun UpdatePromptDialog(
                         textAlign = TextAlign.Center,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable { onCancelDownload() }
+                            .graphicsLayer {
+                                scaleX = cancelScale
+                                scaleY = cancelScale
+                            }
+                            .clip(NexioCornerShape(8.dp))
+                            .clickable(
+                                interactionSource = cancelInteraction,
+                                indication = LocalIndication.current
+                            ) { onCancelDownload() }
                             .padding(vertical = 4.dp)
                     )
                 }
@@ -307,22 +334,40 @@ fun UpdatePromptDialog(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
+                    val suppressInteraction = remember { MutableInteractionSource() }
+                    val suppressScale = rememberNexioPressScale(suppressInteraction, 0.95f)
                     Text(
                         "今日不再提示",
                         style = MaterialTheme.typography.bodyMedium,
                         color = colors.miTextSecondary,
                         modifier = Modifier
+                            .graphicsLayer {
+                                scaleX = suppressScale
+                                scaleY = suppressScale
+                            }
                             .clip(NexioCornerShape(8.dp))
-                            .clickable { closeThen(onSuppressToday) }
+                            .clickable(
+                                interactionSource = suppressInteraction,
+                                indication = LocalIndication.current
+                            ) { closeThen(onSuppressToday) }
                             .padding(horizontal = 6.dp, vertical = 6.dp)
                     )
+                    val ignoreInteraction = remember { MutableInteractionSource() }
+                    val ignoreScale = rememberNexioPressScale(ignoreInteraction, 0.95f)
                     Text(
                         "忽略此版本",
                         style = MaterialTheme.typography.bodyMedium,
                         color = colors.miTextSecondary,
                         modifier = Modifier
+                            .graphicsLayer {
+                                scaleX = ignoreScale
+                                scaleY = ignoreScale
+                            }
                             .clip(NexioCornerShape(8.dp))
-                            .clickable { closeThen(onIgnore) }
+                            .clickable(
+                                interactionSource = ignoreInteraction,
+                                indication = LocalIndication.current
+                            ) { closeThen(onIgnore) }
                             .padding(horizontal = 6.dp, vertical = 6.dp)
                     )
                 }

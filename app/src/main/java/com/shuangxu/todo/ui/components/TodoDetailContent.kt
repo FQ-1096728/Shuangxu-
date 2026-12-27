@@ -1,5 +1,6 @@
 package com.shuangxu.todo.ui.components
 
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -35,8 +36,10 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.shuangxu.todo.ui.glass.rememberDialogExitTransition
 import com.shuangxu.todo.ui.nexioui.NexioOverlayDialog
 import com.shuangxu.todo.data.Todo
+import com.shuangxu.todo.ui.theme.LocalReduceMotion
 import com.shuangxu.todo.ui.theme.LocalShuangxuColors
 import com.shuangxu.todo.ui.theme.ShuangxuColors
 import com.shuangxu.todo.ui.theme.rememberNexioPressScale
@@ -363,7 +366,19 @@ private fun DetailAction(
 @Composable
 internal fun DeleteConfirmDialog(title: String, onDismiss: () -> Unit, onConfirm: () -> Unit) {
     val colors = LocalShuangxuColors.current
-    NexioOverlayDialog(onDismissRequest = onDismiss) {
+    val reduceMotion = LocalReduceMotion.current
+    // 卡片入场保留 NexioDialogCard 自带 DialogMotion 弹簧；返回 / 取消 / 删除按 miuix exit 收拢后再回调
+    val exit = rememberDialogExitTransition(reduceMotion)
+    NexioOverlayDialog(onDismissRequest = { exit.dismissThen(onDismiss) }) {
+        Box(
+            modifier = Modifier.graphicsLayer {
+                val t = exit.progress.value.coerceIn(0f, 1f)
+                alpha = t
+                val s = 0.94f + 0.06f * t
+                scaleX = s
+                scaleY = s
+            }
+        ) {
         NexioDialogCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 22.dp) {
             Text(
                 text = "删除事项",
@@ -381,24 +396,42 @@ internal fun DeleteConfirmDialog(title: String, onDismiss: () -> Unit, onConfirm
             )
             Spacer(Modifier.height(16.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                val cancelInteraction = remember { MutableInteractionSource() }
+                val cancelScale = rememberNexioPressScale(cancelInteraction, 0.96f)
                 Box(
                     modifier = Modifier
                         .weight(1f)
                         .height(40.dp)
+                        .graphicsLayer {
+                            scaleX = cancelScale
+                            scaleY = cancelScale
+                        }
                         .clip(NexioCornerShape(12.dp))
                         .background(colors.miCardAlt)
-                        .clickable { onDismiss() },
+                        .clickable(
+                            interactionSource = cancelInteraction,
+                            indication = LocalIndication.current
+                        ) { exit.dismissThen(onDismiss) },
                     contentAlignment = Alignment.Center
                 ) {
                     Text("取消", style = MaterialTheme.typography.labelLarge, color = colors.miTextSecondary)
                 }
+                val confirmInteraction = remember { MutableInteractionSource() }
+                val confirmScale = rememberNexioPressScale(confirmInteraction, 0.96f)
                 Box(
                     modifier = Modifier
                         .weight(1f)
                         .height(40.dp)
+                        .graphicsLayer {
+                            scaleX = confirmScale
+                            scaleY = confirmScale
+                        }
                         .clip(NexioCornerShape(12.dp))
                         .background(colors.danger)
-                        .clickable { onConfirm() },
+                        .clickable(
+                            interactionSource = confirmInteraction,
+                            indication = LocalIndication.current
+                        ) { exit.dismissThen(onConfirm) },
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
@@ -409,6 +442,7 @@ internal fun DeleteConfirmDialog(title: String, onDismiss: () -> Unit, onConfirm
                     )
                 }
             }
+        }
         }
     }
 }

@@ -6,9 +6,11 @@ import com.shuangxu.todo.ui.nexioui.NexioBackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -44,7 +46,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -58,8 +59,10 @@ import com.shuangxu.todo.ui.glass.rememberGlassBackdrop
 import com.shuangxu.todo.ui.theme.LocalReduceMotion
 import com.shuangxu.todo.ui.theme.LocalShuangxuColors
 import com.shuangxu.todo.ui.theme.MiuixMotion
+import com.shuangxu.todo.ui.theme.animateNexioColor
 import com.shuangxu.todo.ui.theme.miuixMorphEnter
 import com.shuangxu.todo.ui.theme.miuixMorphExit
+import com.shuangxu.todo.ui.theme.rememberNexioPressScale
 import com.shuangxu.todo.ui.util.rememberSystemNav
 import com.shuangxu.todo.update.SourceGroup
 import com.shuangxu.todo.update.UpdateSource
@@ -180,7 +183,6 @@ fun AboutScreen(
                 text = state.errorDetail.orEmpty(),
                 style = MaterialTheme.typography.bodySmall,
                 color = colors.danger,
-                lineHeight = 17.sp,
                 modifier = Modifier.padding(start = 22.dp, end = 22.dp, top = 6.dp)
             )
         }
@@ -188,13 +190,22 @@ fun AboutScreen(
         // 404 说明「清单地址上根本没有文件」，换源解决不了，直接给出该点开的地址
         if (state.manifestMissing) {
             val probe = "https://raw.githubusercontent.com/${vm.repo}/main/version.json"
+            val probeInteraction = remember { MutableInteractionSource() }
+            val probeScale = rememberNexioPressScale(probeInteraction, pressedScale = 0.985f)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 8.dp)
+                    .graphicsLayer {
+                        scaleX = probeScale
+                        scaleY = probeScale
+                    }
                     .clip(NexioCornerShape(14.dp))
                     .background(colors.warning.copy(alpha = 0.12f))
-                    .clickable { openUrl(context, probe) }
+                    .clickable(
+                        interactionSource = probeInteraction,
+                        indication = LocalIndication.current
+                    ) { openUrl(context, probe) }
                     .padding(14.dp)
             ) {
                 Text(
@@ -207,8 +218,7 @@ fun AboutScreen(
                 Text(
                     "仓库可能是私有的，或 version.json 还没推送到 main 分支。点此在浏览器里打开清单地址确认：\n$probe",
                     style = MaterialTheme.typography.bodySmall,
-                    color = colors.miTextSecondary,
-                    lineHeight = 18.sp
+                    color = colors.miTextSecondary
                 )
             }
         }
@@ -381,8 +391,7 @@ private fun UpdatePanel(
                     Text(
                         info.notes,
                         style = MaterialTheme.typography.bodyMedium,
-                        color = colors.miTextPrimary,
-                        lineHeight = 20.sp
+                        color = colors.miTextPrimary
                     )
                 }
 
@@ -405,8 +414,7 @@ private fun UpdatePanel(
                     Text(
                         "需要允许「安装未知应用」。已跳转到系统授权页，允许后返回会自动继续安装。",
                         style = MaterialTheme.typography.bodySmall,
-                        color = colors.warning,
-                        lineHeight = 18.sp
+                        color = colors.warning
                     )
                 }
 
@@ -499,27 +507,38 @@ private fun ActionButton(
     onClick: () -> Unit
 ) {
     val colors = LocalShuangxuColors.current
+    val interaction = remember { MutableInteractionSource() }
+    val pressScale = rememberNexioPressScale(interaction, pressedScale = 0.96f)
+    val bg by animateNexioColor(if (filled) colors.accent else colors.accentSoft)
+    val fg by animateNexioColor(if (filled) Color.White else colors.accent)
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .height(46.dp)
+            .graphicsLayer {
+                scaleX = pressScale
+                scaleY = pressScale
+            }
             .clip(NexioCornerShape(14.dp))
-            .background(if (filled) colors.accent else colors.accentSoft)
-            .clickable { onClick() },
+            .background(bg)
+            .clickable(
+                interactionSource = interaction,
+                indication = LocalIndication.current
+            ) { onClick() },
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center
     ) {
         Icon(
             icon,
             contentDescription = null,
-            tint = if (filled) Color.White else colors.accent,
+            tint = fg,
             modifier = Modifier.size(19.dp)
         )
         Spacer(Modifier.width(8.dp))
         Text(
             text,
             style = MaterialTheme.typography.titleMedium,
-            color = if (filled) Color.White else colors.accent,
+            color = fg,
             fontWeight = FontWeight.SemiBold
         )
     }
@@ -616,6 +635,8 @@ private fun SourceOption(
 ) {
     val colors = LocalShuangxuColors.current
     val reduceMotion = LocalReduceMotion.current
+    val interaction = remember { MutableInteractionSource() }
+    val pressScale = rememberNexioPressScale(interaction, pressedScale = 0.985f)
     val markScale by animateFloatAsState(
         targetValue = if (selected) 1f else 0.86f,
         animationSpec = if (reduceMotion) snap() else MiuixMotion.scaleIn(),
@@ -624,7 +645,14 @@ private fun SourceOption(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable { onClick() }
+            .graphicsLayer {
+                scaleX = pressScale
+                scaleY = pressScale
+            }
+            .clickable(
+                interactionSource = interaction,
+                indication = LocalIndication.current
+            ) { onClick() }
             .padding(start = 16.dp, end = 16.dp, top = 9.dp, bottom = 9.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {

@@ -60,9 +60,11 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -86,6 +88,7 @@ import com.shuangxu.todo.ui.components.TodoActionMenu
 import com.shuangxu.todo.ui.components.UpdatePromptDialog
 import com.shuangxu.todo.ui.components.WideNavRail
 import com.shuangxu.todo.ui.glass.glassBackdropSource
+import com.shuangxu.todo.ui.glass.liquidCardBackdropBlur
 import com.shuangxu.todo.ui.glass.rememberGlassBackdrop
 import com.shuangxu.todo.ui.theme.LocalReduceMotion
 import com.shuangxu.todo.ui.theme.LocalShuangxuColors
@@ -208,8 +211,17 @@ fun HomeScreen(vm: MainViewModel, addRequests: Int = 0) {
     var selectedPage by remember { mutableStateOf(prefs.navOrder.firstOrNull() ?: Pages.TODAY) }
     var showSettings by remember { mutableStateOf(false) }
     var showAdd by remember { mutableStateOf(false) }
-    /** 当前可见的新建按钮在窗口里的位置：新建面板从它「果冻」弹出 */
+    /**
+     * 新建面板的液化进度（0..1），面板与主页背景模糊共用这一条 Animatable：
+     * 只有绘制阶段（graphicsLayer / drawWithContent）读取，不会引起逐帧重组。
+     */
+    val addLiquidProgress = remember { Animatable(0f) }
+    /** 当前可见的新建按钮在窗口里的位置：液化卡片从它长成新建面板 */
     var addButtonBounds by remember { mutableStateOf<Rect?>(null) }
+    /** 当前新建按钮是否是宽屏侧栏的强调色实心圆（决定卡片起始底色是否按强调色交接） */
+    var addButtonAccent by remember { mutableStateOf(false) }
+    /** 每次「新建」入口点击 / 外部请求 +1，供新建页在关闭途中被打断后立刻反向扩散 */
+    var addSessionToken by remember { mutableIntStateOf(0) }
     var menuTodo by remember { mutableStateOf<Todo?>(null) }
     var editingTodo by remember { mutableStateOf<Todo?>(null) }
     /** 正在编辑的笔记；为 null 且 showAdd 为真时表示新建 */
@@ -271,16 +283,26 @@ fun HomeScreen(vm: MainViewModel, addRequests: Int = 0) {
         val spec = if (fromGesture) MiuixNavMotion.settleSpring else MiuixNavMotion.programmaticTween<Float>()
         settleJob = scope.launch {
             val anim = Animatable(reveal)
+            var finished = false
+            fun finishCloseOnce() {
+                if (!finished) {
+                    finished = true
+                    onDone?.invoke()
+                }
+            }
             anim.animateTo(
                 targetValue = target,
                 animationSpec = spec
             ) {
-                reveal = value
-                // 收起时一接近屏外就把设置页移出组合：这样即便动画被下一次点击打断，
-                // 也不会卡在「看起来是主页、实际仍处于设置态、按返回没反应」的中间态。
-                if (target == 0f && value < 0.03f) onDone?.invoke()
+                // 进度夹在 [0, 1]：弹簧 / 缓动末端即便有极小过冲也不会把设置页带出屏幕反向露边
+                val v = value.coerceIn(0f, 1f)
+                reveal = v
+                // 收起时等到几乎完全贴屏（退场残差 < 0.2%，约不足 1dp）才移出组合：
+                // 原来 3% 就卸载会在最后留下一次可感知的位置跳变；这里保留接近屏外即刻卸载的兜底，
+                // 中断重开时也不会卡在「看似主页、实际仍在设置态」的中间态。
+                if (target == 0f && v < 0.002f) finishCloseOnce()
             }
-            if (target == 0f) onDone?.invoke()
+            if (target == 0f) finishCloseOnce()
         }
     }
 
@@ -310,7 +332,10 @@ fun HomeScreen(vm: MainViewModel, addRequests: Int = 0) {
 
     // 小组件上的 + / 通知里的新建入口：每次外部请求 +1，就弹一次新建面板
     LaunchedEffect(addRequests) {
-        if (addRequests > 0) showAdd = true
+        if (addRequests > 0) {
+            addSessionToken++
+            showAdd = true
+        }
     }
 
     val pagerState = rememberPagerState(initialPage = 0, pageCount = { prefs.navOrder.size })
@@ -355,6 +380,7 @@ fun HomeScreen(vm: MainViewModel, addRequests: Int = 0) {
     fun addNewTodo() {
         editingNote = null
         startInNoteMode = false
+        addSessionToken++
         showAdd = true
     }
 
@@ -390,9 +416,25 @@ fun HomeScreen(vm: MainViewModel, addRequests: Int = 0) {
                     val p = reveal
                     translationX = -size.width * MiuixNavMotion.CoveredParallaxFraction * p
                     alpha = 1f - MiuixNavMotion.CoveredAlphaFalloff * p
+                    // 背景模糊与视差合在同一个图层里，在绘制阶段按进度求值：
+                    // - 新建面板：模糊半径跟随面板同一条液化进度（展开渐糊 / 返回随卡片收拢渐清晰），
+                    //   不再用 showAdd 布尔硬切 Modifier.blur —— 旧写法返回时背景一直全糊、到弹窗卸载
+                    //   那一帧才整层重建模糊层并突然变清晰，既不同步也会掉帧；
+                    // - 长按菜单 / 更新弹窗：维持固定 14 / 18dp。
+                    val blurDp = when {
+                        promptOn -> 18f
+                        menuTodo != null -> 14f
+                        showAdd -> 14f * liquidCardBackdropBlur(addLiquidProgress.value)
+                        else -> 0f
+                    }
+                    renderEffect = if (blurDp > 0.05f) {
+                        val blurPx = blurDp.dp.toPx()
+                        BlurEffect(blurPx, blurPx, TileMode.Clamp)
+                    } else {
+                        null
+                    }
                 }
                 // 背景是纯色底面：不再铺径向光晕 / 渐变 / 颗粒，玻璃的层次全靠描边、高光与投影
-                .then(if (menuTodo != null || promptOn || showAdd) Modifier.blur(if (promptOn) 18.dp else 14.dp) else Modifier)
     ) {
             // 内容层铺满整屏（含状态栏下方），顶栏以柔光玻璃浮在其上；
             // 滚动内容从玻璃下穿过并被实时模糊，这就是「透明柔光」的来源。
@@ -412,7 +454,7 @@ fun HomeScreen(vm: MainViewModel, addRequests: Int = 0) {
                         onSelect = { selectPage(it) },
                         onAdd = { addNewTodo() },
                         hapticEnabled = prefs.hapticFeedback,
-                        onAddBounds = { addButtonBounds = it },
+                        onAddBounds = { addButtonBounds = it; addButtonAccent = true },
                         modifier = Modifier.padding(top = chromeInset)
                     )
                 }
@@ -498,7 +540,7 @@ fun HomeScreen(vm: MainViewModel, addRequests: Int = 0) {
                         onAdd = { addNewTodo() },
                         hapticEnabled = prefs.hapticFeedback,
                         backdrop = backdrop,
-                        onAddBounds = { addButtonBounds = it },
+                        onAddBounds = { addButtonBounds = it; addButtonAccent = false },
                         modifier = Modifier.align(Alignment.BottomCenter)
                     )
                 }
@@ -526,9 +568,10 @@ fun HomeScreen(vm: MainViewModel, addRequests: Int = 0) {
                         onAdd = {
                             editingNote = null
                             startInNoteMode = true
+                            addSessionToken++
                             showAdd = true
                         },
-                        onAddBounds = { addButtonBounds = it },
+                        onAddBounds = { addButtonBounds = it; addButtonAccent = false },
                         topInset = chromeInset,
                         modifier = Modifier.fillMaxSize()
                     )
@@ -683,6 +726,9 @@ fun HomeScreen(vm: MainViewModel, addRequests: Int = 0) {
                 initialNote = editingNote,
                 startInNote = startInNoteMode,
                 addOrigin = addButtonBounds,
+                addOriginAccent = addButtonAccent,
+                openSignal = addSessionToken,
+                liquidProgress = addLiquidProgress,
                 customTags = prefs.customTags,
                 onAddCustomTag = vm::addCustomTag,
                 onDismiss = { closeAddPanel() },

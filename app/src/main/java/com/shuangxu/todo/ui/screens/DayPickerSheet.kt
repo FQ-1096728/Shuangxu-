@@ -44,12 +44,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import com.shuangxu.todo.ui.glass.rememberSheetTransition
 import com.shuangxu.todo.ui.nexioui.NexioOverlayDialog
 import androidx.compose.ui.window.DialogProperties
 import com.shuangxu.todo.ui.nexioui.NexioChip
@@ -92,20 +93,9 @@ fun DayPickerSheet(
     val configuration = LocalConfiguration.current
     val screenHeightPx = with(density) { configuration.screenHeightDp.dp.toPx() }
 
-    // 底部面板入场：由下往上滑入 + 淡入，减弱动态时缩短为纯淡入
-    var entered by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { entered = true }
-    // miuix SheetMotion.Default：整屏高度滑入（0.9 / 0.38s）+ 300ms 遮罩淡入
-    val enter by animateFloatAsState(
-        targetValue = if (entered) 1f else 0f,
-        animationSpec = if (reduceMotion) snap() else MiuixSheetMotion.slide,
-        label = "miuix-day-sheet-enter"
-    )
-    val dim by animateFloatAsState(
-        targetValue = if (entered) 1f else 0f,
-        animationSpec = if (reduceMotion) snap() else MiuixSheetMotion.dimEnter,
-        label = "miuix-day-sheet-enter-dim"
-    )
+    // 底部面板：进入沿 miuix SheetMotion 弹簧自底部滑入（0.9 / 0.38s）+ 300ms 遮罩淡入；
+    // 返回时沿同一条弹簧滑回底部、遮罩 250ms 淡出，落位后才交给父层卸载（减弱动态直接落位）。
+    val transition = rememberSheetTransition(reduceMotion)
 
     var selected by remember {
         mutableLongStateOf(if (initialDay > 0L) startOfDay(initialDay) else startOfDay(System.currentTimeMillis()))
@@ -130,7 +120,7 @@ fun DayPickerSheet(
     }
 
     NexioOverlayDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { transition.dismissThen(onDismiss) },
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
         Box(
@@ -143,8 +133,10 @@ fun DayPickerSheet(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color.Black.copy(alpha = (if (colors.isDark) 0.6f else 0.3f) * dim))
-                    .clickable(interactionSource = null, indication = null) { onDismiss() }
+                    .drawBehind {
+                        drawRect(Color.Black.copy(alpha = (if (colors.isDark) 0.6f else 0.3f) * transition.dim.value))
+                    }
+                    .clickable(interactionSource = null, indication = null) { transition.dismissThen(onDismiss) }
             )
 
             Column(
@@ -154,8 +146,8 @@ fun DayPickerSheet(
                     .fillMaxWidth()
                     .fillMaxHeight(0.78f)
                     .graphicsLayer {
-                        // miuix SheetMotion.Default：按整屏容器高度从底部滑入，面板本身不淡入
-                        translationY = screenHeightPx * (1f - enter)
+                        // miuix SheetMotion.Default：按整屏容器高度从底部滑入 / 滑回，面板本身不淡入
+                        translationY = screenHeightPx * (1f - transition.enter.value)
                     }
                     .background(
                         colors.sheetBackground,
@@ -176,7 +168,7 @@ fun DayPickerSheet(
                     NexioIconButton(
                         icon = NexioIcons.Close,
                         contentDescription = "关闭",
-                        onClick = onDismiss,
+                        onClick = { transition.dismissThen(onDismiss) },
                         size = 38.dp,
                         iconSize = 20.dp,
                         containerColor = colors.miCardAlt,
@@ -192,7 +184,10 @@ fun DayPickerSheet(
                     NexioIconButton(
                         icon = NexioIcons.Check,
                         contentDescription = "确定",
-                        onClick = { onConfirm(selected) },
+                        onClick = {
+                            val pick = selected
+                            transition.dismissThen { onConfirm(pick) }
+                        },
                         size = 38.dp,
                         iconSize = 20.dp,
                         containerColor = colors.accent,
@@ -218,21 +213,9 @@ fun DayPickerSheet(
                             fontWeight = FontWeight.SemiBold
                         )
                         Spacer(Modifier.weight(1f))
-                        Icon(
-                            NexioIcons.ChevronLeft, contentDescription = "上个月", tint = colors.textSecondary,
-                            modifier = Modifier
-                                .size(32.dp)
-                                .clip(NexioCapsuleShape)
-                                .clickable { monthOffset-- }
-                        )
+                        MonthArrow(NexioIcons.ChevronLeft, "上个月") { monthOffset-- }
                         Spacer(Modifier.width(8.dp))
-                        Icon(
-                            NexioIcons.ChevronRight, contentDescription = "下个月", tint = colors.textSecondary,
-                            modifier = Modifier
-                                .size(32.dp)
-                                .clip(NexioCapsuleShape)
-                                .clickable { monthOffset++ }
-                        )
+                        MonthArrow(NexioIcons.ChevronRight, "下个月") { monthOffset++ }
                     }
 
                     Spacer(Modifier.height(6.dp))
@@ -329,11 +312,21 @@ fun DayPickerSheet(
 
                     if (allowClear) {
                         Spacer(Modifier.height(14.dp))
+                        val clearInteraction = remember { MutableInteractionSource() }
+                        val clearScale = rememberNexioPressScale(clearInteraction, 0.97f)
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(44.dp)
-                                .clickable { onConfirm(0L) },
+                                .graphicsLayer {
+                                    scaleX = clearScale
+                                    scaleY = clearScale
+                                }
+                                .clip(NexioCornerShape(12.dp))
+                                .clickable(
+                                    interactionSource = clearInteraction,
+                                    indication = LocalIndication.current
+                                ) { transition.dismissThen { onConfirm(0L) } },
                             contentAlignment = Alignment.Center
                         ) {
                             Text("清除日期", color = colors.danger, style = MaterialTheme.typography.titleMedium)
@@ -347,17 +340,53 @@ fun DayPickerSheet(
 }
 
 @Composable
+private fun MonthArrow(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    description: String,
+    onClick: () -> Unit
+) {
+    val colors = LocalShuangxuColors.current
+    val interaction = remember { MutableInteractionSource() }
+    val scale = rememberNexioPressScale(interaction, 0.88f)
+    Box(
+        modifier = Modifier
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .size(32.dp)
+            .clip(NexioCapsuleShape)
+            .clickable(
+                interactionSource = interaction,
+                indication = LocalIndication.current
+            ) { onClick() },
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(icon, contentDescription = description, tint = colors.textSecondary, modifier = Modifier.size(20.dp))
+    }
+}
+
+@Composable
 private fun HeaderCircle(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     label: String,
     onClick: () -> Unit
 ) {
     val colors = LocalShuangxuColors.current
+    val interaction = remember { MutableInteractionSource() }
+    val scale = rememberNexioPressScale(interaction, 0.88f)
     Box(
         modifier = Modifier
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
             .size(40.dp)
             .clip(NexioCapsuleShape)
-            .clickable { onClick() },
+            .clickable(
+                interactionSource = interaction,
+                indication = LocalIndication.current
+            ) { onClick() },
         contentAlignment = Alignment.Center
     ) {
         Icon(icon, contentDescription = label, tint = colors.accent, modifier = Modifier.size(24.dp))

@@ -4,6 +4,8 @@ import android.app.AlarmManager
 import android.os.Build
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationVector1D
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -54,13 +56,18 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
@@ -68,7 +75,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
-import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -76,13 +83,16 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.Velocity
 import com.shuangxu.todo.ui.nexioui.NexioOverlayDialog
 import androidx.compose.ui.window.DialogProperties
 import com.shuangxu.todo.data.Note
 import com.shuangxu.todo.data.Todo
 import com.shuangxu.todo.ui.components.NexioSwitch
+import com.shuangxu.todo.ui.glass.liquidCardPath
+import com.shuangxu.todo.ui.glass.rememberDialogExitTransition
+import com.shuangxu.todo.ui.glass.smoothStep
 import com.shuangxu.todo.ui.nexioui.NexioButton
 import com.shuangxu.todo.ui.nexioui.NexioChip
 import com.shuangxu.todo.ui.nexioui.NexioCornerShape
@@ -97,6 +107,7 @@ import com.shuangxu.todo.ui.theme.rememberNexioPressScale
 import com.shuangxu.todo.ui.theme.LocalCornerRadius
 import com.shuangxu.todo.ui.theme.LocalReduceMotion
 import com.shuangxu.todo.ui.theme.LocalShuangxuColors
+import com.shuangxu.todo.ui.theme.MiuixLiquidCardMotion
 import com.shuangxu.todo.ui.theme.MiuixSheetMotion
 import com.shuangxu.todo.ui.theme.miuixMorphEnter
 import com.shuangxu.todo.ui.theme.miuixMorphExit
@@ -105,6 +116,8 @@ import com.shuangxu.todo.util.formatShortDate
 import com.shuangxu.todo.util.formatSpanRange
 import com.shuangxu.todo.util.startOfDay
 import java.util.Calendar
+import kotlin.math.PI
+import kotlin.math.sin
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import com.shuangxu.todo.ui.theme.NexioIcons
@@ -199,9 +212,18 @@ fun AddTodoDialog(
     startInNote: Boolean = false,
     /**
      * 触发本次新建的加号按钮在窗口里的位置（`boundsInWindow`）：
-     * 面板从它的中心「果冻」般弹出；外部入口（小组件 / 通知）未提供时从底部居中弹出。
+     * 液化卡片以它的位置与尺寸为起点长成整张面板；外部入口（小组件 / 通知）未提供时从底部居中开始。
      */
     addOrigin: Rect? = null,
+    /** 加号按钮是强调色实心圆（宽屏侧栏）：卡片起始底色按强调色交接，再淡回面板底色 */
+    addOriginAccent: Boolean = false,
+    /** 每次新建入口点击 / 外部新建请求递增：关闭途中再次收到时立刻反向展开，避免状态错乱 */
+    openSignal: Int = 0,
+    /**
+     * 新建面板的液化进度（0..1）：与主页背景模糊共用同一条 Animatable，
+     * 页面背景的模糊 / 清晰与卡片展开 / 收拢严格同源同步。
+     */
+    liquidProgress: Animatable<Float, AnimationVector1D> = remember { Animatable(0f) },
     customTags: List<String> = emptyList(),
     onAddCustomTag: (String) -> Unit = {},
     onDismiss: () -> Unit,
@@ -291,85 +313,90 @@ fun AddTodoDialog(
             (kind != Todo.KIND_LONGTERM || (spanStart > 0L && spanEnd >= spanStart))
     }
 
-    // 提交动作：右上角确认按钮与（误触时的）键盘完成都走这里
-    fun submit() {
-        if (!canSubmit) return
-        if (mode == MODE_NOTE) {
-            onConfirmNote(
-                NoteDraft(
-                    id = initialNote?.id,
-                    title = title.trim(),
-                    content = note.trim(),
-                    tags = selectedTags,
-                    pinned = pinned
-                )
-            )
-            return
-        }
-        val single = kind == Todo.KIND_TASK
-        onConfirm(
-            TodoDraft(
-                id = initial?.id,
-                title = title.trim(),
-                note = note.trim(),
-                dueAt = if (single) timeSelection.dueAt else 0L,
-                startAt = if (single) timeSelection.startAt else 0L,
-                endAt = if (single) timeSelection.endAt else 0L,
-                allDay = single && timeSelection.allDay,
-                priority = priority,
-                reminderMinutes = if (single) timeSelection.reminderMinutes else -1,
-                repeatRule = if (single) timeSelection.repeatRule else "none",
-                tags = selectedTags,
-                pinned = pinned,
-                kind = kind,
-                spanStartDay = if (kind == Todo.KIND_TASK) 0L else spanStart,
-                spanEndDay = if (kind == Todo.KIND_LONGTERM) spanEnd else 0L,
-                checkIns = initial?.checkInList ?: emptyList(),
-                remindMinuteOfDay = if (kind == Todo.KIND_HABIT) habitRemind else -1,
-                // 单次事项选了提醒时间的都统一走「系统闹钟联动」；其他类型不参与事项提醒调度
-                alarmStyle = if (single && timeSelection.reminderMinutes >= 0) {
-                    Todo.ALARM_CLOCK
-                } else {
-                    Todo.ALARM_NOTIFICATION
-                }
-            )
-        )
-    }
-
-    // 从下到上滑入：面板自屏幕底部整块上推到位，临界阻尼收尾。
-    // 减弱动态时只做短促淡入，不做位移。
+    // ── 新建页「按钮液化卡片」过渡 ─────────────────────────────────────────────
+    // 打开：圆角卡片从触发按钮的位置与尺寸出发，沿微欠阻尼弹簧长成整张面板
+    //      （途中保持大圆角、落位只有极轻的挤压，内容随进度渐显）；
+    // 返回：同一条进度沿临界阻尼弹簧反向缩回按钮 —— 更慢、更柔、零回弹。
+    // 单条 Animatable 是唯一进度源：随时可以被打断、反向或重来，不会叠加两套动画；
+    // 它同时被主页背景模糊读取（见 HomeScreen 的 graphicsLayer），模糊与过渡天然同步。
     val density = LocalDensity.current
     val reduceMotion = LocalReduceMotion.current
     val configuration = LocalConfiguration.current
     val screenHeightPx = with(density) { configuration.screenHeightDp.dp.toPx() }
+    val scope = rememberCoroutineScope()
 
-    // 先以 0 组合，再切到 1，动画才会真正播放（直接给 1 会跳过首帧动画）
-    var entered by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { entered = true }
-    // 从加号按钮「果冻」弹出：进度走欠阻尼弹簧（约 13% 过冲）再回弹；
-    // 用 State 对象而不是委托读取，进度只在 graphicsLayer 绘制阶段读取，不触发整页逐帧重组。
-    val jellyState = animateFloatAsState(
-        targetValue = if (entered) 1f else 0f,
-        animationSpec = if (reduceMotion) snap() else MiuixSheetMotion.jellyPop(),
-        label = "jelly-add-enter"
-    )
-    val dim by animateFloatAsState(
-        targetValue = if (entered) 1f else 0f,
-        animationSpec = if (reduceMotion) snap() else MiuixSheetMotion.dimEnter,
-        label = "miuix-sheet-dim"
-    )
-    // 面板最终落位（未做弹出变换前）在弹窗根坐标里的矩形：用于反推初始缩放与位移
-    var panelRect by remember { mutableStateOf(Rect.Zero) }
+    var sheetFraction by remember { mutableFloatStateOf(SHEET_MEDIUM) }
+    var settleJob by remember { mutableStateOf<Job?>(null) }
+    val contentScroll = rememberScrollState()
+
+    var closing by remember { mutableStateOf(false) }
+    var transitionJob by remember { mutableStateOf<Job?>(null) }
+    var pendingSubmit by remember { mutableStateOf<(() -> Unit)?>(null) }
+    val latestOnDismiss by rememberUpdatedState(onDismiss)
+
+    fun playOpenLiquid() {
+        // 已经完整打开且没有在关闭：重复的新建点击直接忽略，避免重启动画造成闪烁
+        if (!closing && liquidProgress.value >= 0.999f) return
+        closing = false
+        // 关闭途中被重新打开：之前的待提交动作作废，避免「重开了却突然保存并关闭」
+        pendingSubmit = null
+        transitionJob?.cancel()
+        if (reduceMotion) {
+            scope.launch { liquidProgress.snapTo(1f) }
+            return
+        }
+        transitionJob = scope.launch {
+            liquidProgress.animateTo(
+                targetValue = 1f,
+                animationSpec = MiuixLiquidCardMotion.Expand
+            )
+        }
+    }
+
+    /**
+     * 关闭（返回按钮 / 点遮罩 / 下滑 / 保存提交）统一入口：反向收缩回触发按钮播放完毕，
+     * 才执行 [afterClose]（若有）并通知外层移除弹窗。
+     * 重复调用幂等；关闭途中再次传入 afterClose 会挂到同一次收尾里，不会丢动作。
+     */
+    fun requestClose(afterClose: (() -> Unit)? = null) {
+        if (afterClose != null) pendingSubmit = afterClose
+        if (closing) return
+        closing = true
+        settleJob?.cancel()
+        transitionJob?.cancel()
+        if (reduceMotion) {
+            scope.launch {
+                liquidProgress.snapTo(0f)
+                val action = pendingSubmit
+                pendingSubmit = null
+                action?.invoke()
+                latestOnDismiss()
+            }
+            return
+        }
+        transitionJob = scope.launch {
+            // 返回：临界阻尼弹簧慢收（无过冲、无振荡尾巴），背景模糊随进度先一步淡尽
+            liquidProgress.animateTo(
+                targetValue = 0f,
+                animationSpec = MiuixLiquidCardMotion.Collapse
+            )
+            // 收拢到位：进度归零（此时卡片早已淡尽、背景也已清晰，这一步不可见），再执行提交 / 卸载
+            liquidProgress.snapTo(0f)
+            val action = pendingSubmit
+            pendingSubmit = null
+            action?.invoke()
+            latestOnDismiss()
+        }
+    }
+
+    // 首次进入，以及关闭途中再次收到新建请求（快速连点 / 外部入口重入）都走同一条打开逻辑
+    LaunchedEffect(openSignal) { playOpenLiquid() }
 
     // 两档 detent：初始半屏，上滑展开全屏；拖拽 1:1 跟手，松手按「位置 + 惯性投影」就近吸附。
     // 统一用一个高度比例作为唯一真值，吸附动画逐帧写回，可被下一次拖拽打断。
-    var sheetFraction by remember { mutableFloatStateOf(SHEET_MEDIUM) }
-    var settleJob by remember { mutableStateOf<Job?>(null) }
-    val scope = rememberCoroutineScope()
-    val contentScroll = rememberScrollState()
-
     // 跟手改高度：dy > 0 表示手指向下（面板变矮）
     fun dragBy(dyPx: Float) {
+        if (closing) return
         sheetFraction = (sheetFraction - dyPx / screenHeightPx)
             .coerceIn(SHEET_MIN, SHEET_EXPANDED)
     }
@@ -380,6 +407,7 @@ fun AddTodoDialog(
      * - 慢速拖动则按投影位置就近吸附到 全屏 / 半屏 / 关闭。
      */
     fun settle(from: Float, velocityY: Float) {
+        if (closing) return
         settleJob?.cancel()
         val projected = from - velocityY * 0.20f / screenHeightPx
         val target: Float? = when {
@@ -389,15 +417,71 @@ fun AddTodoDialog(
             projected >= 0.50f -> SHEET_MEDIUM
             else -> null
         }
+        if (target == null) {
+            // 下滑返回：不再先把面板降到 0 再播收缩（那样第二段落在 0 高度上不可见、还多等一截），
+            // 直接从松手时的实际高度/位置沿反向液化连续缩回触发按钮，走同一条 requestClose 收尾。
+            requestClose()
+            return
+        }
         settleJob = scope.launch {
             val anim = Animatable(from)
             anim.animateTo(
-                targetValue = target ?: 0f,
+                targetValue = target,
                 animationSpec = if (reduceMotion) snap() else MiuixSheetMotion.settle()
             ) { sheetFraction = value }
-            // 关闭时先让面板自己滑下去，再移除，避免直接消失
-            if (target == null) onDismiss()
         }
+    }
+
+    // 提交动作：右上角确认按钮与（误触时的）键盘完成都走这里。
+    // 提交成功也走同一套反向液化：先让页面收缩回按钮，落位后再保存并关闭；
+    // 期间重复点击会被 closing 挡住，不会出现「已保存但动画还在跑」的错乱。
+    fun submit() {
+        if (!canSubmit || closing) return
+        val action: () -> Unit = if (mode == MODE_NOTE) {
+            {
+                onConfirmNote(
+                    NoteDraft(
+                        id = initialNote?.id,
+                        title = title.trim(),
+                        content = note.trim(),
+                        tags = selectedTags,
+                        pinned = pinned
+                    )
+                )
+            }
+        } else {
+            val single = kind == Todo.KIND_TASK
+            {
+                onConfirm(
+                    TodoDraft(
+                        id = initial?.id,
+                        title = title.trim(),
+                        note = note.trim(),
+                        dueAt = if (single) timeSelection.dueAt else 0L,
+                        startAt = if (single) timeSelection.startAt else 0L,
+                        endAt = if (single) timeSelection.endAt else 0L,
+                        allDay = single && timeSelection.allDay,
+                        priority = priority,
+                        reminderMinutes = if (single) timeSelection.reminderMinutes else -1,
+                        repeatRule = if (single) timeSelection.repeatRule else "none",
+                        tags = selectedTags,
+                        pinned = pinned,
+                        kind = kind,
+                        spanStartDay = if (kind == Todo.KIND_TASK) 0L else spanStart,
+                        spanEndDay = if (kind == Todo.KIND_LONGTERM) spanEnd else 0L,
+                        checkIns = initial?.checkInList ?: emptyList(),
+                        remindMinuteOfDay = if (kind == Todo.KIND_HABIT) habitRemind else -1,
+                        // 单次事项选了提醒时间的都统一走「系统闹钟联动」；其他类型不参与事项提醒调度
+                        alarmStyle = if (single && timeSelection.reminderMinutes >= 0) {
+                            Todo.ALARM_CLOCK
+                        } else {
+                            Todo.ALARM_NOTIFICATION
+                        }
+                    )
+                )
+            }
+        }
+        requestClose(afterClose = action)
     }
 
     // 内容区与面板共用一个纵向手势：内容滚到顶再继续下拉 → 面板跟着缩；
@@ -429,20 +513,27 @@ fun AddTodoDialog(
         }
     }
 
+    // 面板最终落位矩形（窗口坐标）：液化卡片从触发按钮的位置/尺寸缩放、平移到它
+    var panelRect by remember { mutableStateOf(Rect.Zero) }
+
     NexioOverlayDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { requestClose() },
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
     ) {
         // 显式按系统安全区域裁切：状态栏/手势导航栏不会遮挡内容，
         // 同时用 imePadding 避免键盘弹出时盖住底部按钮。
         Box(modifier = Modifier.fillMaxSize()) {
-            // 遮罩铺满全屏（含系统栏区域）：只画在安全区内的话，
-            // 三键模式下底部会留下一条没有变暗的亮边
+            // 遮罩铺满全屏（含系统栏区域），随卡片展开渐暗：展开途中仍能看到背后的页面上下文；
+            // 只画在安全区内的话，三键模式下底部会留下一条没有变暗的亮边
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color.Black.copy(alpha = (if (colors.isDark) 0.6f else 0.3f) * dim))
-                    .clickable(interactionSource = null, indication = null) { onDismiss() }
+                    .drawBehind {
+                        val dim = if (colors.isDark) 0.6f else 0.3f
+                        // 遮罩与卡片同步：卡片淡尽（p≈0.14）时基本已回到全透，不再留一层压暗尾巴
+                        drawRect(Color.Black.copy(alpha = dim * smoothStep(0.10f, 0.62f, liquidProgress.value)))
+                    }
+                    .clickable(interactionSource = null, indication = null) { requestClose() }
             )
 
             // 面板本体只占安全区，三键条 / 手势条都不会盖住底部内容
@@ -453,59 +544,99 @@ fun AddTodoDialog(
                     .imePadding(),
                 contentAlignment = Alignment.BottomCenter
             ) {
-            // 外层只负责量出「面板最终落位」的矩形（不含弹出变换）
+            // 外层只负责量出面板最终落位（宽度上限 620dp），两档高度由 sheetFraction 控制
             Box(
                 modifier = Modifier
                     // 平板上把面板收在 620dp 内居中，避免输入区被拉到一屏宽
                     .widthIn(max = 620.dp)
                     .fillMaxWidth()
                     .fillMaxHeight(sheetFraction)
-                    .onGloballyPositioned { panelRect = it.boundsInRoot() }
+                    .onGloballyPositioned { panelRect = it.boundsInWindow() }
             ) {
+            // 液化卡片：整块圆角面板按弹簧进度从触发按钮位置/尺寸长到最终落位。
+            // 缩放 + 平移只写图层（不进重组），飞行中圆角被非等比缩放拉成胶囊 / 椭圆，
+            // 落位过冲时再带一次横向略鼓、纵向略压的果冻回弹；底色、圆角与裁剪都在绘制阶段按进度求值。
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer {
-                        // 果冻弹出：以加号按钮中心为起点，小尺寸（≈按钮大小）一路放大到整张面板，
-                        // 欠阻尼进度超过 1 时带一次回弹过冲 + 轻微横向拉伸 / 纵向压扁。
-                        val p = jellyState.value
                         val r = panelRect
-                        if (r.width > 0f && r.height > 0f) {
-                            val targetCenter = Offset(r.left + r.width / 2f, r.top + r.height / 2f)
-                            val origin = addOrigin
-                            // 没有按钮坐标（小组件 / 通知入口）时，从底部居中弹出
-                            val startCenter = if (origin != null) {
-                                origin.center
-                            } else {
-                                Offset(targetCenter.x, r.bottom)
-                            }
-                            val startScale = (56.dp.toPx() / r.width).coerceIn(0.05f, 0.3f)
-                            val scale = startScale + (1f - startScale) * p
-                            val squash = ((p - 1f) * 0.45f).coerceIn(-0.12f, 0.12f)
-                            scaleX = scale * (1f + squash)
-                            scaleY = scale * (1f - squash)
-                            translationX = (startCenter.x - targetCenter.x) * (1f - p)
-                            translationY = (startCenter.y - targetCenter.y) * (1f - p)
-                            alpha = (p / 0.22f).coerceIn(0f, 1f)
-                        } else {
-                            // 首帧尚未量到落位矩形：先藏起来，避免闪一下整屏面板
-                            scaleX = 0.5f
-                            scaleY = 0.5f
+                        val p = liquidProgress.value.coerceIn(0f, 1.08f)
+                        if (r.width <= 0f || r.height <= 0f) {
                             alpha = 0f
+                        } else {
+                            // 起点：触发按钮矩形；外部入口没有按钮坐标时退回面板底部居中的 56dp 虚拟按钮
+                            val anchor = addOrigin?.takeIf { it.width > 0f && it.height > 0f }
+                                ?: Rect(
+                                    r.left + r.width / 2f - 28.dp.toPx(),
+                                    r.bottom - 56.dp.toPx(),
+                                    r.left + r.width / 2f + 28.dp.toPx(),
+                                    r.bottom
+                                )
+                            val sx0 = (anchor.width / r.width).coerceIn(0.04f, 0.6f)
+                            val sy0 = (anchor.height / r.height).coerceIn(0.04f, 0.6f)
+                            val sx = sx0 + (1f - sx0) * p
+                            val sy = sy0 + (1f - sy0) * p
+                            // 果冻回弹：弹簧落位过冲（p > 1）时横向略鼓、纵向略压；
+                            // 飞行中段（0 < p < 1）再叠一点侧向流动鼓胀，形成液滴撑开又收拢的观感
+                            val settle = (p - 1f).coerceAtLeast(0f).coerceAtMost(0.08f) *
+                                MiuixLiquidCardMotion.JellySquash
+                            val flow = sin(PI.toFloat() * p.coerceIn(0f, 1f)) *
+                                MiuixLiquidCardMotion.FlightBulge
+                            val squash = settle + flow
+                            scaleX = sx * (1f + squash)
+                            scaleY = sy * (1f - squash * 0.8f)
+                            val remain = 1f - p
+                            translationX = (anchor.center.x - r.center.x) * remain
+                            translationY = (anchor.center.y - r.center.y) * remain
+                            transformOrigin = TransformOrigin(0.5f, 0.5f)
+                            alpha = smoothStep(0f, 0.14f, p)
                         }
                     }
-                    .background(
-                        colors.sheetBackground,
-                        NexioCornerShape(
-                            topStart = radius + 10.dp,
-                            topEnd = radius + 10.dp,
-                            bottomEnd = 0.dp,
-                            bottomStart = 0.dp
-                        )
-                    )
+                    .drawWithContent {
+                        val p = liquidProgress.value
+                        val rp = smoothStep(0f, 1f, p)
+                        // 起点角半径 = 面板半宽（配合缩放后在按钮处就是胶囊 / 圆形）；
+                        // 落位后回到真实面板圆角：上角 radius + 10dp，下角贴底为 0
+                        val startCorner = (size.width / 2f).toDp()
+                        val topCorner = lerp(startCorner, radius + 10.dp, rp)
+                        val bottomCorner = lerp(startCorner, 0.dp, rp)
+                        val path = liquidCardPath(size, topCorner, bottomCorner, this)
+                        // 宽屏侧栏的强调色圆钮：起始按强调色交接，展开途中淡回面板底色
+                        val surface = if (addOriginAccent) {
+                            androidx.compose.ui.graphics.lerp(
+                                colors.accent,
+                                colors.sheetBackground,
+                                smoothStep(0.06f, 0.62f, p)
+                            )
+                        } else {
+                            colors.sheetBackground
+                        }
+                        drawPath(path, surface)
+                        clipPath(path) {
+                            this@drawWithContent.drawContent()
+                        }
+                    }
                     .nestedScroll(nestedScroll)
             ) {
-                Column(modifier = Modifier.fillMaxSize()) {
+                // 内容层：卡片长大途中渐显，并做一次轻微等比落位（不随卡片拉伸文字）
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            val p = liquidProgress.value
+                            alpha = smoothStep(
+                                MiuixLiquidCardMotion.ContentFadeStart,
+                                MiuixLiquidCardMotion.ContentFadeEnd,
+                                p
+                            )
+                            val s = MiuixLiquidCardMotion.ContentStartScale +
+                                (1f - MiuixLiquidCardMotion.ContentStartScale) * smoothStep(0f, 0.92f, p)
+                            scaleX = s
+                            scaleY = s
+                            transformOrigin = TransformOrigin(0.5f, 0.45f)
+                        }
+                ) {
                 // 顶部抓取区：固定不滚动，跟手改变高度，松手吸附或关闭
                 Column(
                     modifier = Modifier
@@ -1013,6 +1144,7 @@ fun AddTodoDialog(
             }
             }
             }
+
         }
     }
 
@@ -1101,7 +1233,18 @@ fun AddTodoDialog(
     }
 
     if (showCustomTag) {
-        NexioOverlayDialog(onDismissRequest = { showCustomTag = false }) {
+        val exit = rememberDialogExitTransition(reduceMotion)
+        fun closeTagDialog(after: () -> Unit = { showCustomTag = false }) = exit.dismissThen(after)
+        NexioOverlayDialog(onDismissRequest = { closeTagDialog() }) {
+            Box(
+                modifier = Modifier.graphicsLayer {
+                    val t = exit.progress.value.coerceIn(0f, 1f)
+                    alpha = t
+                    val s = 0.94f + 0.06f * t
+                    scaleX = s
+                    scaleY = s
+                }
+            ) {
             NexioDialogCard(modifier = Modifier.fillMaxWidth()) {
                 Text("自定义标签", style = MaterialTheme.typography.titleLarge, color = colors.textPrimary)
                 Spacer(Modifier.height(14.dp))
@@ -1118,22 +1261,29 @@ fun AddTodoDialog(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)
                 ) {
-                    NexioTextButton(text = "取消", onClick = { showCustomTag = false }, color = colors.textSecondary)
+                    NexioTextButton(
+                        text = "取消",
+                        onClick = { closeTagDialog() },
+                        color = colors.textSecondary
+                    )
                     NexioButton(
                         text = "添加",
                         onClick = {
                             val tag = customTagInput.trim()
                             if (tag.isNotBlank()) {
-                                onAddCustomTag(tag)
-                                selectedTags = selectedTags + tag
-                                customTagInput = ""
-                                showCustomTag = false
+                                closeTagDialog {
+                                    onAddCustomTag(tag)
+                                    selectedTags = selectedTags + tag
+                                    customTagInput = ""
+                                    showCustomTag = false
+                                }
                             }
                         },
                         height = 40.dp,
                         cornerRadius = 14.dp
                     )
                 }
+            }
             }
         }
     }

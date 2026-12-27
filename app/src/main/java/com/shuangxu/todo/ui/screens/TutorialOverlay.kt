@@ -1,8 +1,12 @@
 package com.shuangxu.todo.ui.screens
 
 import com.shuangxu.todo.ui.nexioui.NexioBackHandler
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -26,6 +30,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -35,11 +41,16 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import androidx.compose.ui.graphics.graphicsLayer
 import com.shuangxu.todo.data.TutorialArt
 import com.shuangxu.todo.data.TutorialStep
+import com.shuangxu.todo.ui.theme.LocalReduceMotion
 import com.shuangxu.todo.ui.theme.LocalShuangxuColors
+import com.shuangxu.todo.ui.theme.MiuixMotion
+import com.shuangxu.todo.ui.theme.animateNexioColor
+import com.shuangxu.todo.ui.theme.rememberNexioPressScale
 import kotlinx.coroutines.launch
+import com.shuangxu.todo.ui.nexioui.NexioButton
 import com.shuangxu.todo.ui.theme.NexioIcons
 import com.shuangxu.todo.ui.nexioui.NexioCornerShape
 import com.shuangxu.todo.ui.nexioui.NexioTopCornerShape
@@ -58,9 +69,12 @@ fun TutorialOverlay(
     onFinish: () -> Unit
 ) {
     val colors = LocalShuangxuColors.current
+    val reduceMotion = LocalReduceMotion.current
     val pagerState = rememberPagerState(pageCount = { steps.size.coerceAtLeast(1) })
     val scope = rememberCoroutineScope()
     val isLast = pagerState.currentPage >= steps.lastIndex
+    val skipInteraction = remember { MutableInteractionSource() }
+    val skipScale = rememberNexioPressScale(skipInteraction, pressedScale = 0.94f)
 
     NexioBackHandler { onFinish() }
 
@@ -89,8 +103,15 @@ fun TutorialOverlay(
                     style = MaterialTheme.typography.bodyMedium,
                     color = colors.textSecondary,
                     modifier = Modifier
+                        .graphicsLayer {
+                            scaleX = skipScale
+                            scaleY = skipScale
+                        }
                         .clip(NexioCornerShape(8.dp))
-                        .clickable { onFinish() }
+                        .clickable(
+                            interactionSource = skipInteraction,
+                            indication = LocalIndication.current
+                        ) { onFinish() }
                         .padding(horizontal = 8.dp, vertical = 6.dp)
                 )
             }
@@ -112,37 +133,37 @@ fun TutorialOverlay(
             ) {
                 steps.indices.forEach { index ->
                     val active = index == pagerState.currentPage
+                    val dotWidth by animateDpAsState(
+                        targetValue = if (active) 18.dp else 6.dp,
+                        animationSpec = if (reduceMotion) snap() else MiuixMotion.default(),
+                        label = "miuix-tutorial-dot-width"
+                    )
+                    val dotColor by animateNexioColor(
+                        targetValue = if (active) colors.accent else colors.textTertiary.copy(alpha = 0.35f)
+                    )
                     Box(
                         modifier = Modifier
                             .padding(horizontal = 3.dp)
                             .height(6.dp)
-                            .width(if (active) 18.dp else 6.dp)
+                            .width(dotWidth)
                             .clip(NexioCapsuleShape)
-                            .background(if (active) colors.accent else colors.textTertiary.copy(alpha = 0.35f))
+                            .background(dotColor)
                     )
                 }
             }
 
-            Box(
+            NexioButton(
+                text = if (isLast) "开始使用" else "下一步",
+                onClick = {
+                    if (isLast) onFinish()
+                    else scope.launch { pagerState.animateScrollToPage(pagerState.currentPage + 1) }
+                },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 22.dp, vertical = 18.dp)
-                    .height(50.dp)
-                    .clip(NexioCornerShape(16.dp))
-                    .background(colors.accent)
-                    .clickable {
-                        if (isLast) onFinish()
-                        else scope.launch { pagerState.animateScrollToPage(pagerState.currentPage + 1) }
-                    },
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    if (isLast) "开始使用" else "下一步",
-                    color = Color.White,
-                    fontSize = NexioTheme.textStyles.field.fontSize,
-                    fontWeight = FontWeight.SemiBold
-                )
-            }
+                    .padding(horizontal = 22.dp, vertical = 18.dp),
+                cornerRadius = 16.dp,
+                height = 50.dp
+            )
         }
     }
 }
@@ -169,10 +190,9 @@ private fun TutorialPage(step: TutorialStep) {
         Spacer(Modifier.height(8.dp))
         Text(
             step.lead,
-            style = MaterialTheme.typography.bodyMedium,
+            style = NexioTheme.textStyles.field,
             color = colors.textSecondary,
-            textAlign = TextAlign.Center,
-            lineHeight = 22.sp
+            textAlign = TextAlign.Center
         )
         Spacer(Modifier.height(16.dp))
         Column(
@@ -192,9 +212,8 @@ private fun TutorialPage(step: TutorialStep) {
                     Spacer(Modifier.width(8.dp))
                     Text(
                         bullet,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.textSecondary,
-                        lineHeight = 19.sp
+                        style = NexioTheme.textStyles.body2,
+                        color = colors.textSecondary
                     )
                 }
             }
